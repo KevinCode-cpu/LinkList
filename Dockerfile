@@ -16,6 +16,7 @@ WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --no-create-home linklist
 COPY backend/app ./app
+COPY backend/certs ./certs
 COPY --from=frontend /build/dist ./web
 USER linklist
 EXPOSE 10000
