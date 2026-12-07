@@ -1,127 +1,74 @@
-import React from 'react';
-import { Route, Routes, BrowserRouter as Router } from 'react-router-dom';
-import ScrollToTop from './components/ScrollToTop';
-import MainLayout from './components/MainLayout';
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import SignupPage from './pages/SignupPage';
-import PostJobPage from './pages/PostJobPage';
-import HomeAndDailyLifePage from './pages/HomeAndDailyLifePage';
-import EventAndOccasionPage from './pages/EventAndOccasionPage';
-import TransportAndLogisticsPage from './pages/TransportAndLogisticsPage';
-import ConstructionAndLabourPage from './pages/ConstructionAndLabourPage';
-import RentalAndResourcesPage from './pages/RentalAndResourcesPage';
-import CommercialAndBusinessPage from './pages/CommercialAndBusinessPage';
-import RuralAndSemiUrbanPage from './pages/RuralAndSemiUrbanPage';
-import PersonalAndCarePage from './pages/PersonalAndCarePage';
-import ProtectedRoute from './components/ProtectedRoute';
-import UtilityAndGovernmentPage from './pages/UtilityAndGovernmentPage';
-import { Toaster } from './components/ui/toaster';
-import ProfilePage from './pages/ProfilePage';
-import ServiceDetailsPage from './pages/ServiceDetailsPage';
+import React from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { AuthProvider, useAuth } from "./auth";
+import MainLayout from "./components/MainLayout";
+import ProtectedRoute from "./components/ProtectedRoute";
+import ScrollToTop from "./components/ScrollToTop";
+import { Page, panel, secondary } from "./components/Marketplace";
+import { categories } from "./data/categoriesData";
+import AccountPage from "./pages/AccountPage";
+import AuthPage from "./pages/AuthPage";
 import CategoryProvidersPage from "./pages/CategoryProvidersPage";
-import ProviderDetailPage from "./pages/ProviderDetailPage";
-import ProviderDashboardPage from "./pages/ProviderDashboardPage";
+import HomePage from "./pages/HomePage";
+import JobsPage from "./pages/JobsPage";
 import MyRequestsPage from "./pages/MyRequestsPage";
-import SavedProvidersPage from "./pages/SavedProviders";
-import CustomerDashboard from "./pages/CustomerDashboard";
-import AccountPage from "./pages/AccountPage";                             
+import PostJobPage from "./pages/PostJobPage";
+import ProfilePage from "./pages/ProfilePage";
+import ProviderDashboardPage from "./pages/ProviderDashboardPage";
+import ProviderDetailPage from "./pages/ProviderDetailPage";
+import SavedProviders from "./pages/SavedProviders";
 
-function App() {
-  return (
-    <Router>
-      <ScrollToTop />
-      <Routes>
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<HomePage />} />
-          <Route
-path="/account"
-element={<AccountPage />}
-/>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-
-<Route
-    path="/provider-dashboard"
-    element={<ProviderDashboardPage />}
-/>
-          <Route
-            path="/post-job"
-            element={<PostJobPage />}
-          />
-          <Route path="/profile" element={<ProfilePage />} />
-
-          {/* Category Routes */}
-          <Route
-  path="/provider/:id"
-  element={
-    <ProtectedRoute>
-      <ProviderDetailPage />
-    </ProtectedRoute>
-  }
-/>
-          
-          <Route
-
-  path="/my-requests"
-
-  element={
-
-    <ProtectedRoute>
-
-      <MyRequestsPage />
-
-    </ProtectedRoute>
-
-  }
-
-/>
-
-         
-<Route
-  path="/saved-providers"
-  element={
-    <SavedProvidersPage />
-  }
-/>
-
-
-          <Route path="/home-daily-life" element={<HomeAndDailyLifePage />} />
-          <Route path="/event-occasion" element={<EventAndOccasionPage />} />
-          <Route path="/transport-logistics" element={<TransportAndLogisticsPage />} />
-          <Route path="/construction-labour" element={<ConstructionAndLabourPage />} />
-          <Route path="/rental-resources" element={<RentalAndResourcesPage />} />
-          <Route path="/commercial-business" element={<CommercialAndBusinessPage />} />
-          <Route path="/rural-semi-urban" element={<RuralAndSemiUrbanPage />} />
-          <Route path="/personal-care" element={<PersonalAndCarePage />} />
-          <Route path="/utility-government" element={<UtilityAndGovernmentPage />} />
-         <Route
-  path="/category/:category"
-  element={
-    <ProtectedRoute>
-      <CategoryProvidersPage />
-    </ProtectedRoute>
-  }
-/>
-          <Route
-            path="/service/:id"
-            element={<ServiceDetailsPage />}
-          />
-         
-
-<Route
-  path="/customer-dashboard"
-  element={
-    <ProtectedRoute>
-      <CustomerDashboard />
-    </ProtectedRoute>
-  }
-/>
-        </Route>
-      </Routes>
-      <Toaster />
-    </Router>
-  );
+function AccountRoute() {
+  const { user } = useAuth();
+  return user.role === "provider" ? <Navigate replace to="/provider-dashboard" /> : <AccountPage />;
 }
 
-export default App;
+function LegacyService() {
+  const { slug } = useParams();
+  return <Navigate replace to={"/category/all?q=" + encodeURIComponent(slug.replaceAll("-", " "))} />;
+}
+
+function PrivacyPage() {
+  return <Page title="Contact privacy">
+    <div className={panel + " space-y-3 text-slate-700"}>
+      <p>Public service pages show a provider’s business profile, services, prices, service areas, and published reviews.</p>
+      <p>When a provider accepts a callback request, LinkList shows the provider’s callback number to the customer who made the request. Pending and declined requests keep that number private.</p>
+      <p>Job descriptions are visible to providers browsing open jobs. Leave phone numbers and private addresses out of job descriptions, messages and reviews.</p>
+    </div>
+  </Page>;
+}
+
+export default function App() {
+  return <BrowserRouter><AuthProvider>
+    <ScrollToTop />
+    <Routes><Route element={<MainLayout />}>
+      <Route index element={<HomePage />} />
+      <Route path="/login" element={<AuthPage key="login" />} />
+      <Route path="/signup" element={<AuthPage key="signup" signup />} />
+      <Route path="/category/:category" element={<CategoryProvidersPage />} />
+      {categories.map(({ path, id }) => <Route key={id} path={path} element={<Navigate replace to={"/category/" + id} />} />)}
+      <Route path="/provider/:id" element={<ProviderDetailPage />} />
+      <Route path="/service/:id" element={<ProviderDetailPage byService />} />
+      <Route path="/services/:slug" element={<LegacyService />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/account" element={<AccountRoute />} />
+        <Route path="/profile" element={<ProfilePage />} />
+      </Route>
+      <Route element={<ProtectedRoute role="customer" />}>
+        <Route path="/customer-dashboard" element={<Navigate replace to="/account" />} />
+        <Route path="/my-requests" element={<MyRequestsPage />} />
+        <Route path="/saved-providers" element={<SavedProviders />} />
+        <Route path="/my-jobs" element={<JobsPage />} />
+        <Route path="/post-job" element={<PostJobPage />} />
+      </Route>
+      <Route element={<ProtectedRoute role="provider" />}>
+        <Route path="/provider-dashboard" element={<ProviderDashboardPage />} />
+        <Route path="/provider/dashboard" element={<Navigate replace to="/provider-dashboard" />} />
+        <Route path="/provider/profile" element={<Navigate replace to="/profile" />} />
+        <Route path="/provider/jobs" element={<JobsPage provider />} />
+      </Route>
+      <Route path="*" element={<Page title="Page not found"><Link className={secondary} to="/">Go home</Link></Page>} />
+    </Route></Routes>
+  </AuthProvider></BrowserRouter>;
+}

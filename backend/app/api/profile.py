@@ -1,121 +1,43 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
-from app.core.security import get_current_user
+from app.core.dependencies import get_current_user
 from app.models.user import User
 
-router = APIRouter(
-    prefix="/profile",
-    tags=["Profile"]
-)
+router = APIRouter(prefix="/profile", tags=["Profile"])
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: str = Field(min_length=2, max_length=100)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{8,15}$")
+    address: str | None = Field(default=None, max_length=250)
+    locality: str | None = Field(default=None, max_length=100)
+    district: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, max_length=100)
+    pin_code: str | None = Field(default=None, max_length=10)
 
 
 @router.get("/me")
-def get_profile(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-
-    user = db.query(User).filter(
-        User.id == current_user.id
-    ).first()
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found"
-        )
-
+def get_profile(user: User = Depends(get_current_user)):
     return {
-
-        "id": user.id,
-
-        "full_name": user.full_name,
-
-        "email": user.email,
-
-        "phone": user.phone,
-
-        "address": user.address,
-
-        "locality": user.locality,
-
-        "district": user.district,
-
-        "state": user.state,
-
-        "pin_code": user.pin_code,
-
-        "profile_image": user.profile_image,
-
-        "role": user.role
-
+        field: getattr(user, field)
+        for field in ("id", "full_name", "email", "phone", "address", "locality",
+                      "district", "state", "pin_code", "profile_image", "role")
     }
 
 
 @router.put("/me")
-def update_profile(
-
-    payload: dict,
-
-    current_user: User = Depends(get_current_user),
-
-    db: Session = Depends(get_db)
-
-):
-
-    user = db.query(User).filter(
-        User.id == current_user.id
-    ).first()
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found"
-        )
-
-    user.full_name = payload.get(
-        "full_name",
-        user.full_name
-    )
-
-    user.phone = payload.get(
-        "phone",
-        user.phone
-    )
-
-    user.address = payload.get(
-        "address",
-        user.address
-    )
-
-    user.locality = payload.get(
-        "locality",
-        user.locality
-    )
-
-    user.district = payload.get(
-        "district",
-        user.district
-    )
-
-    user.state = payload.get(
-        "state",
-        user.state
-    )
-
-    user.pin_code = payload.get(
-        "pin_code",
-        user.pin_code
-    )
-
-    db.commit()
-
-    db.refresh(user)
-
-    return {
-
-        "message": "Profile updated successfully"
-
-    }
+def update_profile(data: ProfileUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This phone number is already in use")
+    return get_profile(user)

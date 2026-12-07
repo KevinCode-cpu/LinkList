@@ -1,106 +1,29 @@
-from passlib.context import CryptContext
-from jose import jwt
-from datetime import datetime, timedelta
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
-
-from app.core.config import get_db
-from app.models.user import User
-from app.models import user
-
-SECRET_KEY="LinkList@2026#Marketplace"
-ALGORITHM = "HS256"
-security = HTTPBearer()
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto"
-)
+from hashlib import pbkdf2_hmac
+from hmac import compare_digest
+from secrets import token_hex
 
 
-def hash_password(password: str):
-
-    # bcrypt max length fix
-    password = password[:72]
-
-    return pwd_context.hash(password)
+PASSWORD_ITERATIONS = 600_000
 
 
-def verify_password(password: str, hashed_password: str):
+def hash_password(password: str) -> str:
+    salt = token_hex(16)
+    digest = pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), PASSWORD_ITERATIONS)
+    return "$".join(("pbkdf2_sha256", str(PASSWORD_ITERATIONS), salt, digest.hex()))
 
-    password = password[:72]
 
-    return pwd_context.verify(password, hashed_password)
-
-# data={
-#     "phone": phone,
-#     "user_id": user.id,
-#     "role": user.role
-# } 
-
-def create_access_token(data: dict):
-     
-    to_encode = data.copy()
-
-    expire = datetime.utcnow() + timedelta(hours=24)
-
-    to_encode.update({"exp": expire})
-
-    encoded_jwt = jwt.encode(
-        to_encode,
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
-
-    return encoded_jwt
-
-def get_current_user(
-
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-
-    db: Session = Depends(get_db)
-
-):
-
-    token = credentials.credentials
-
+def verify_password(password: str, password_hash: str | None) -> bool:
+    if not password_hash:
+        return False
     try:
+        if password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            import bcrypt
 
-        payload = jwt.decode(
-
-            token,
-
-            SECRET_KEY,
-
-            algorithms=[ALGORITHM]
-
-        )
-
-        user_id = payload.get("user_id")
-
-        if not user_id:
-
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid token"
-            )
-
-        user = db.query(User).filter(
-            User.id == user_id
-        ).first()
-
-        if not user:
-
-            raise HTTPException(
-                status_code=401,
-                detail="User not found"
-            )
-
-        return user
-
-    except Exception:
-
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid token"
-        )
+            return bcrypt.checkpw(password[:72].encode()[:72], password_hash.encode())
+        scheme, iterations, salt, digest = password_hash.split("$")
+        if scheme != "pbkdf2_sha256":
+            return False
+        actual = pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(iterations))
+        return compare_digest(actual.hex(), digest)
+    except ValueError:
+        return False

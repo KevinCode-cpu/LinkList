@@ -1,172 +1,102 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
+from app.core.dependencies import COOKIE_NAME, clear_session, get_current_user, set_session
+from app.core.firebase import google_auth
+from app.core.rate_limit import check_attempt
+from app.core.security import hash_password, verify_password
 from app.models.user import User
+from app.schemas.auth import GoogleLoginRequest, LoginRequest
 from app.schemas.user import UserCreate
-from app.schemas.auth import LoginRequest, Token
 
-from app.core.security import hash_password, verify_password, create_access_token
-from firebase_admin import auth as firebase_auth
-
-from app.schemas.auth import GoogleLoginRequest
-
-router = APIRouter(
-    prefix="/auth",
-    tags=["Authentication"]
-)
+router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/register")
-def register(user: UserCreate, db: Session = Depends(get_db)):
-    try:
-        existing_email = db.query(User).filter(User.email == user.email).first()
-        if existing_email:
-            raise HTTPException(status_code=400, detail="Email already registered")
+def account(user: User):
+    return {"id": user.id, "name": user.full_name, "role": user.role, "photo": user.profile_image}
 
-        existing_phone = db.query(User).filter(User.phone == user.phone).first()
-        if existing_phone:
-            raise HTTPException(status_code=400, detail="Phone already registered")
 
-        hashed_password = hash_password(user.password)
-
-        new_user = User(
-            full_name=user.full_name,
-            email=user.email,
-            phone=user.phone,
-            password_hash=hashed_password,
-            role=user.role
-        )
-
-        db.add(new_user)
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(status_code=400, detail="User registration failed (duplicate data)")
-
-        db.refresh(new_user)
-
-        return {"message": "User registered successfully"}
-
-    except HTTPException:
-        # Re-raise HTTP errors as-is
-        raise
-    except Exception as exc:
-        # Return useful error to help debugging while still avoiding raw tracebacks
-        raise HTTPException(status_code=500, detail=f"Registration error: {exc}")
-
-@router.post("/login", response_model=Token)
-def login(data: LoginRequest, db: Session = Depends(get_db)):
-
-    user = db.query(User).filter(User.email == data.email).first()
-
-    if not user:
-        raise HTTPException(status_code=400, detail="Invalid email")
-
-    if not verify_password(data.password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Invalid password")
-
-    access_token = create_access_token(
-        data={"user_id": user.id}
+@router.post("/register", status_code=201)
+def register(data: UserCreate, request: Request, db: Session = Depends(get_db)):
+    check_attempt(request, db, "register", 12)
+    email = data.email.lower()
+    if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+        raise HTTPException(409, "An account already uses this email")
+    user = User(
+        full_name=data.full_name, email=email, phone=data.phone,
+        password_hash=hash_password(data.password), role=data.role,
     )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "An account already uses this email or phone number")
+    return {"message": "Account created"}
 
-    return {
 
-"access_token":access_token,
+@router.post("/login")
+def login(
+    data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db),
+    previous_token: str | None = Cookie(None, alias=COOKIE_NAME),
+):
+    check_attempt(request, db, "login", 50)
+    user = db.scalar(select(User).where(func.lower(User.email) == data.email.strip().lower()))
+    if user is None or not verify_password(data.password, user.password_hash):
+        raise HTTPException(401, "Email or password is incorrect")
+    if user.password_hash.startswith(("$2a$", "$2b$", "$2y$")) and len(data.password.encode()) <= 72:
+        user.password_hash = hash_password(data.password)
+    set_session(db, response, user, previous_token)
+    return account(user)
 
-"token_type":"bearer",
-
-"role":user.role,
-
-"name": user.full_name,
-
-"user_id":user.id
-
-}
 
 @router.post("/google")
 def google_login(
-    data: GoogleLoginRequest,
-    db: Session = Depends(get_db)
+    data: GoogleLoginRequest, request: Request, response: Response, db: Session = Depends(get_db),
+    previous_token: str | None = Cookie(None, alias=COOKIE_NAME),
 ):
-
+    sdk = google_auth()
+    if sdk is None:
+        raise HTTPException(503, "Google sign-in is currently unavailable")
+    check_attempt(request, db, "google", 50)
+    auth, app = sdk
     try:
+        claims = auth.verify_id_token(data.id_token, app=app)
+    except (ValueError, auth.InvalidIdTokenError, auth.ExpiredIdTokenError):
+        raise HTTPException(401, "Google sign-in could not be verified")
+    email = (claims.get("email") or "").lower()
+    if not email or claims.get("email_verified") is not True:
+        raise HTTPException(401, "A verified Google email address is required")
+    if claims.get("firebase", {}).get("sign_in_provider") != "google.com":
+        raise HTTPException(401, "Please sign in with Google")
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if user is None:
+        user = User(full_name=claims.get("name") or email, email=email, role=data.role, profile_image=claims.get("picture"))
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            user = db.scalar(select(User).where(func.lower(User.email) == email))
+            if user is None:
+                raise
+    if user.password_hash and user.password_hash != "GOOGLE_LOGIN":
+        raise HTTPException(409, "This email already has a password. Sign in with that password.")
+    set_session(db, response, user, previous_token)
+    return account(user)
 
-        decoded_token = firebase_auth.verify_id_token(
-            data.id_token
-        )
 
-        email = decoded_token.get("email")
+@router.get("/session")
+def session(user: User = Depends(get_current_user)):
+    return account(user)
 
-        full_name = decoded_token.get("name")
 
-        if not email:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Email not found"
-            )
-
-        user = db.query(User).filter(
-            User.email == email
-        ).first()
-
-        if not user:
-
-            user = User(
-
-                full_name=full_name,
-
-                email=email,
-
-                phone=None,
-
-                password_hash="GOOGLE_LOGIN",
-
-                role="customer",
-
-                is_verified=True
-
-            )
-
-            db.add(user)
-
-            db.commit()
-
-            db.refresh(user)
-
-        access_token = create_access_token(
-
-            data={
-
-                "user_id": user.id
-
-            }
-
-        )
-
-        return {
-
-            "access_token": access_token,
-
-            "token_type": "bearer",
-
-            "role": user.role,
-
-            "name": user.full_name,
-
-            "user_id": user.id
-
-        }
-
-    except Exception as e:
-
-        raise HTTPException(
-
-            status_code=401,
-
-            detail=str(e)
-
-        )
+@router.post("/logout", status_code=204)
+def logout(
+    response: Response, db: Session = Depends(get_db),
+    token: str | None = Cookie(None, alias=COOKIE_NAME),
+):
+    clear_session(db, response, token)

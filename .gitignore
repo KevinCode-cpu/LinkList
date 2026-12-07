@@ -1,13 +1,19 @@
 # Firebase credentials
-backend/app/credentials/firebase-admin.json
+backend/app/credentials/
+*service-account*.json
 
 # Environment files
 .env
 *.env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+.tooling/
 
 # SQLite database
 *.db

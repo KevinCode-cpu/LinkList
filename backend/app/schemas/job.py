@@ -1,53 +1,19 @@
-from pydantic import BaseModel
-from datetime import date, time
+from pydantic import BaseModel, ConfigDict, Field
 
-# --------------------------------------------------
-# Existing Job Application Schema
-# (Used by applications.py)
-# --------------------------------------------------
-
-class JobApply(BaseModel):
-
-    proposed_price: float
-
-    message: str
-
-
-# --------------------------------------------------
-# Booking Creation Schema
-# (Used by jobs.py)
-# --------------------------------------------------
 
 class JobCreate(BaseModel):
-
-    provider_id: int
-
-    service_id: int
-
-    booking_date: date
-
-    booking_time: time
-
-    address: str
-
-    description: str | None = None
-
-    image_url: str | None = None
-
-    estimated_price: int | None = None
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(min_length=3, max_length=120)
+    description: str = Field(min_length=10, max_length=2000)
+    category: str = Field(pattern=r"^[a-z0-9-]{2,50}$")
+    budget: int = Field(ge=1, le=10_000_000)
+    locality: str = Field(default="", max_length=100)
+    district: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    pin_code: str = Field(default="", max_length=10)
 
 
-# --------------------------------------------------
-# Booking Response
-# --------------------------------------------------
-
-class JobResponse(JobCreate):
-
-    id: int
-
-    customer_id: int
-
-    status: str
-
-    class Config:
-        from_attributes = True
+class JobApply(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    proposed_price: int = Field(ge=1, le=10_000_000)
+    message: str = Field(min_length=3, max_length=1000)

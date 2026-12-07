@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.core.config import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import require_customer
 
 from app.models.user import User
 from app.models.job import Job
@@ -18,7 +18,7 @@ router = APIRouter(
 @router.get("/customer")
 def customer_dashboard(
 
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_customer),
 
     db: Session = Depends(get_db)
 
