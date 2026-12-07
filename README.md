@@ -37,9 +37,11 @@ python -m unittest discover -s backend/tests -v
 
 ## Staging on Render
 
-The staging Blueprint creates a free Docker web service and a separate free PostgreSQL database. Its database accepts internal connections only. It builds React and serves it from FastAPI so browser sessions and application requests use the same origin. Render checks /api/health before routing traffic.
+The staging Blueprint defines a free Docker web service. It builds React and serves it from FastAPI so browser sessions and application requests use the same origin. Render checks /api/health before routing traffic.
 
-Render’s free database expires. Use synthetic accounts and listings in staging. Before moving production traffic, verify backup and restore on the intended production database, rotate the credentials disclosed in the old prototype, and verify the production domain and authentication settings.
+Use a dedicated Supabase Postgres role with permission to create tables in the private linklist_staging schema. Set DATABASE_URL in Render to the Supabase shared session pooler connection string on port 5432. Require TLS in the connection string. Keep the schema outside the Supabase Data API and remove schema access for public API roles. The backend enables row-level security when it creates application tables, and applies authorization before it returns account and callback data.
+
+Use synthetic accounts and listings in staging. Before moving production traffic, verify backup and restore on the intended production database, rotate the credentials disclosed in the old prototype, and verify the production domain and authentication settings.
 
 Email and password are enabled by default. Google sign-in requires the four VITE_FIREBASE_* web settings listed in Frontend/.env.example, a newly issued service-account credential as a Render secret file, and FIREBASE_CREDENTIALS pointing to that secret at runtime. Allow the deployed hostname in Firebase Authentication. The prototype console OTP has been retired and SMS sign-in is currently unavailable.
 

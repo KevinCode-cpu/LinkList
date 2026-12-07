@@ -1,6 +1,6 @@
 from sqlalchemy import inspect, text
 
-from app.core.database import Base, engine
+from app.core.database import Base, DATABASE_SCHEMA, engine
 
 
 def prepare_database():
@@ -13,3 +13,11 @@ def prepare_database():
         for name in ("address", "locality", "district", "state", "pin_code"):
             if name not in existing:
                 connection.execute(text(f"ALTER TABLE users ADD COLUMN {name} VARCHAR"))
+        if connection.dialect.name == "postgresql" and DATABASE_SCHEMA:
+            unprotected = connection.scalars(text("""
+                SELECT relname FROM pg_catalog.pg_class
+                WHERE relnamespace = current_schema()::regnamespace
+                  AND relkind = 'r' AND NOT relrowsecurity
+            """))
+            for table in set(unprotected).intersection(Base.metadata.tables):
+                connection.execute(text(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY'))
