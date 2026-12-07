@@ -2,7 +2,7 @@ services:
   - type: web
     name: linklist-staging
     runtime: docker
-    region: oregon
+    region: singapore
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
