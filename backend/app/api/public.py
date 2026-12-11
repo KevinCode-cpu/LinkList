@@ -9,6 +9,7 @@ from app.models.callback_request import CallbackRequest
 from app.models.provider_profile import ProviderProfile
 from app.models.service import Service
 from app.models.user import User
+from app.services.callback_contact import provider_contact_number
 
 router = APIRouter(prefix="/public", tags=["Public"])
 
@@ -55,12 +56,13 @@ def public_service_details(
             if exc.status_code != 401:
                 raise
         else:
-            accepted = db.scalar(select(CallbackRequest.id).where(
-                CallbackRequest.customer_id == user.id, CallbackRequest.provider_id == provider.id,
-                CallbackRequest.status == "accepted",
-            ).limit(1))
-            if accepted:
-                data["whatsapp"] = provider.phone
+            if user.role == "customer" and provider.role == "provider":
+                data["whatsapp"] = db.scalar(select(provider_contact_number()).join(
+                    CallbackRequest, CallbackRequest.provider_id == User.id,
+                ).where(
+                    User.id == provider.id, CallbackRequest.customer_id == user.id,
+                    CallbackRequest.status == "accepted",
+                ).limit(1))
 
     return {
         "id": service.id, "title": service.title, "average_rating": service.average_rating,

@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select, update
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
 from app.core.dependencies import get_current_user
 from app.models.callback_request import CallbackRequest
 from app.models.user import User
+from app.services.callback_contact import provider_contact_number
 
 router = APIRouter(prefix="/callbacks", tags=["Callback Requests"])
 
@@ -36,25 +37,43 @@ def create_callback_request(
 
 
 @router.get("/provider")
-def provider_requests(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.scalars(select(CallbackRequest).where(
+def provider_requests(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role != "provider":
+        raise HTTPException(403, "Only providers can view incoming callback requests")
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = db.execute(select(CallbackRequest, User.full_name).outerjoin(
+        User, User.id == CallbackRequest.customer_id,
+    ).where(
         CallbackRequest.provider_id == current_user.id,
-    ).order_by(CallbackRequest.id.desc())).all()
+    ).order_by(CallbackRequest.id.desc()))
+    return [
+        {
+            "id": request.id, "customer_id": request.customer_id, "provider_id": request.provider_id,
+            "requested_time": request.requested_time, "status": request.status, "created_at": request.created_at,
+            "customer_name": name or "Customer",
+        }
+        for request, name in rows
+    ]
 
 
 def decide(request_id: int, status: str, provider: User, db: Session):
     request = db.get(CallbackRequest, request_id)
     if request is None or request.provider_id != provider.id or provider.role != "provider":
         raise HTTPException(404, "Request not found")
-    if request.status != status:
-        result = db.execute(update(CallbackRequest).where(
-            CallbackRequest.id == request_id, CallbackRequest.status == "pending",
-        ).values(status=status))
-        if result.rowcount != 1:
-            db.refresh(request)
-            if request.status != status:
-                raise HTTPException(409, "This request has already been answered")
-        db.commit()
+    if request.status == status:
+        return {"message": f"Request {status}"}
+    if request.status != "pending":
+        raise HTTPException(409, "This request has already been answered")
+    if status == "accepted" and not db.scalar(select(provider_contact_number()).where(User.id == provider.id)):
+        raise HTTPException(409, "Add a phone number to your profile before accepting")
+    result = db.execute(update(CallbackRequest).where(
+        CallbackRequest.id == request_id, CallbackRequest.provider_id == provider.id, CallbackRequest.status == "pending",
+    ).values(status=status))
+    if result.rowcount != 1:
+        db.refresh(request)
+        if request.status != status:
+            raise HTTPException(409, "This request has already been answered")
+    db.commit()
     return {"message": f"Request {status}"}
 
 
@@ -71,13 +90,17 @@ def reject_request(request_id: int, current_user: User = Depends(get_current_use
 @router.get("/my-requests")
 def my_requests(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
-    rows = db.execute(select(CallbackRequest, User.full_name, User.phone).outerjoin(
+    shared_phone = case((
+        (CallbackRequest.status == "accepted") & (User.role == "provider"),
+        provider_contact_number(),
+    ))
+    rows = db.execute(select(CallbackRequest, User.full_name, shared_phone).outerjoin(
         User, User.id == CallbackRequest.provider_id,
     ).where(CallbackRequest.customer_id == current_user.id).order_by(CallbackRequest.id.desc()))
     return [
         {
             "id": req.id, "requested_time": req.requested_time, "status": req.status,
-            "provider_name": name or "Provider", "phone": phone if req.status == "accepted" else None,
+            "provider_name": name or "Provider", "phone": phone if current_user.role == "customer" else None,
         }
         for req, name, phone in rows
     ]

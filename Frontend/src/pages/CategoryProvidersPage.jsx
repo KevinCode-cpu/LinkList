@@ -5,6 +5,7 @@ import {
   useLocation,
   useNavigate
 } from "react-router-dom";
+import { getProviderListings } from "../api/providers";
 import LoginRequiredModal
 from "../components/LoginRequiredModal";
 import {
@@ -27,35 +28,14 @@ const CategoryProvidersPage = () => {
 
 
   useEffect(() => {
-
-    const loadProviders = async () => {
-      console.log("Category:", category);
-      console.log("Service Key:", serviceKey);
-    console.log("Location State:", location.state);
-      try {
-
-        const demo =
-          await getDemoProviders(
-            category,
-            serviceKey
-          );
-
-        console.log(demo);
-
-        setProviders(demo);
-
-      }
-
-      catch (err) {
-
-        console.error(err);
-
-      }
-
-    };
-
-    loadProviders();
-
+    let active = true;
+    Promise.allSettled([
+      getProviderListings(category, serviceKey),
+      getDemoProviders(category, serviceKey),
+    ]).then(([live, demo]) => {
+      if (active) setProviders([...(live.value || []), ...(demo.value || [])]);
+    });
+    return () => { active = false; };
   }, [category, serviceKey]);
 
   return (
@@ -85,7 +65,7 @@ const CategoryProvidersPage = () => {
          {providers.map((provider) => (
 
 <div
-    key={provider.id}
+    key={provider.service_id ? `service-${provider.service_id}` : `demo-${provider.id}`}
 
               onClick={() => {
 
@@ -105,15 +85,7 @@ const CategoryProvidersPage = () => {
 
                   `/provider/${provider.id}`,
 
-                  {
-
-                    state: {
-
-                      demoProvider: provider
-
-                    }
-
-                  }
+                  { state: provider.service_id ? { serviceId: provider.service_id } : { demoProvider: provider } }
 
                 );
 

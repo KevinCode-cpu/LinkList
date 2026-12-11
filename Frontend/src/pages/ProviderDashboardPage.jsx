@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { acceptRequest, getProviderRequests, rejectRequest } from "../api/callbacks";
+import { useAccessToken } from "../lib/session";
 import { useNavigate } from "react-router-dom";
 import {
     UserCircle,
@@ -24,6 +26,44 @@ const ProviderDashboard = () => {
     const providerName =
         localStorage.getItem("user_name") ||
         "Service Provider";
+
+    const token = useAccessToken();
+    const [requests, setRequests] = useState([]);
+    const [loaded, setLoaded] = useState(false);
+    const [loadError, setLoadError] = useState(false);
+    const [viewAll, setViewAll] = useState(false);
+    const [updating, setUpdating] = useState(null);
+    const pending = requests.filter(request => request.status === "pending");
+    const visibleRequests = viewAll ? requests : pending.slice(0, 3);
+
+    useEffect(() => {
+        if (!token) return;
+        const controller = new AbortController();
+        getProviderRequests(controller.signal).then(data => {
+            setRequests(data);
+            setLoaded(true);
+        }).catch(() => {
+            if (!controller.signal.aborted) setLoadError(true);
+        });
+        return () => controller.abort();
+    }, [token]);
+
+    const decideCallback = async (requestId, accept) => {
+        if (updating !== null) return;
+        if (accept && !window.confirm("Accept this callback and share your phone number with this customer?")) return;
+        setUpdating(requestId);
+        try {
+            const decide = accept ? acceptRequest : rejectRequest;
+            await decide(requestId);
+            setRequests(previous => previous.map(request => request.id === requestId
+                ? { ...request, status: accept ? "accepted" : "rejected" }
+                : request));
+        } catch (error) {
+            alert(error.response?.data?.detail || "Unable to update the callback request.");
+        } finally {
+            setUpdating(null);
+        }
+    };
 
     return (
 
@@ -180,7 +220,7 @@ const ProviderDashboard = () => {
                                 <button
 
                                     onClick={() =>
-                                        navigate("/provider/jobs")
+                                        document.getElementById("booking-requests")?.scrollIntoView({ block: "center" })
                                     }
 
                                     className="
@@ -204,7 +244,7 @@ const ProviderDashboard = () => {
                                 <button
 
                                     onClick={() =>
-                                        navigate("/provider/profile")
+                                        navigate("/profile")
                                     }
 
                                     className="
@@ -340,7 +380,7 @@ const ProviderDashboard = () => {
 
                                 <span>
 
-                                    2 New Booking Requests
+                                    {pending.length} New Booking Requests
 
                                 </span>
 
@@ -672,7 +712,7 @@ const ProviderDashboard = () => {
 
                                     <h3 className="text-3xl font-bold mt-3">
 
-                                        5
+                                        {pending.length}
 
                                     </h3>
 
@@ -817,7 +857,7 @@ const ProviderDashboard = () => {
 
                     {/* ================= Booking Requests ================= */}
 
-                    <div className="xl:col-span-2 bg-white rounded-[30px] shadow-lg p-8">
+                    <div id="booking-requests" className="xl:col-span-2 bg-white rounded-[30px] shadow-lg p-8">
 
                         <div className="flex justify-between items-center">
 
@@ -838,6 +878,7 @@ const ProviderDashboard = () => {
                             </div>
 
                             <button
+                                onClick={() => setViewAll(current => !current)}
                                 className="
                                 text-blue-600
                                 font-semibold
@@ -845,7 +886,7 @@ const ProviderDashboard = () => {
                                 "
                             >
 
-                                View All
+                                {viewAll ? "View Pending" : "View All"}
 
                             </button>
 
@@ -855,34 +896,15 @@ const ProviderDashboard = () => {
 
                             {
 
-                                [
-
-                                    {
-                                        customer:"Satyam Verma",
-                                        service:"Furniture Repair",
-                                        time:"Today • 4:30 PM",
-                                        location:"Ranchi"
-                                    },
-
-                                    {
-                                        customer:"Amit Kumar",
-                                        service:"Wardrobe Installation",
-                                        time:"Tomorrow • 10:00 AM",
-                                        location:"Kanke"
-                                    },
-
-                                    {
-                                        customer:"Priya Singh",
-                                        service:"Door Repair",
-                                        time:"Tomorrow • 2:00 PM",
-                                        location:"Doranda"
-                                    }
-
-                                ].map((job,index)=>(
+                                visibleRequests.length === 0 ? (
+                                    <p className="text-gray-500">
+                                        {loadError ? "Unable to load callback requests." : !loaded ? "Loading requests…" : "No callback requests to show."}
+                                    </p>
+                                ) : visibleRequests.map(request => (
 
                                     <div
 
-                                        key={index}
+                                        key={request.id}
 
                                         className="
                                         border
@@ -900,33 +922,35 @@ const ProviderDashboard = () => {
 
                                                 <h3 className="font-bold text-lg">
 
-                                                    {job.customer}
+                                                    {request.customer_name}
 
                                                 </h3>
 
                                                 <p className="text-blue-600 mt-1">
 
-                                                    {job.service}
+                                                    Callback request
 
                                                 </p>
 
                                                 <p className="text-gray-500 mt-2">
 
-                                                    {job.location}
+                                                    {request.status}
 
                                                 </p>
 
                                                 <p className="text-gray-400 text-sm mt-1">
 
-                                                    {job.time}
+                                                    {request.requested_time}
 
                                                 </p>
 
                                             </div>
 
-                                            <div className="flex gap-3 items-center">
+                                            {request.status === "pending" && <div className="flex gap-3 items-center">
 
                                                 <button
+                                                    disabled={updating !== null}
+                                                    onClick={() => decideCallback(request.id, true)}
                                                     className="
                                                     bg-green-600
                                                     hover:bg-green-700
@@ -942,6 +966,8 @@ const ProviderDashboard = () => {
                                                 </button>
 
                                                 <button
+                                                    disabled={updating !== null}
+                                                    onClick={() => decideCallback(request.id, false)}
                                                     className="
                                                     border
                                                     px-5
@@ -955,7 +981,7 @@ const ProviderDashboard = () => {
 
                                                 </button>
 
-                                            </div>
+                                            </div>}
 
                                         </div>
 

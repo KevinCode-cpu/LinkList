@@ -116,20 +116,80 @@ class OriginalContractTest(unittest.TestCase):
 
     def test_callback_discloses_only_the_accepted_contact(self):
         path = "/public/service/" + str(self.service_id)
+        provider_id = self.provider["user_id"]
         public = self.client.get(path).json()
         self.assertEqual(public["title"], "Fix pipes")
         self.assertNotIn("password_hash", public["provider"])
         self.assertIsNone(public["profile"]["whatsapp"])
         customer = self.auth(self.customer)
         provider = self.auth(self.provider)
-        self.assertEqual(self.client.post("/callbacks/create", headers=customer, params={
-            "provider_id": self.provider["user_id"], "requested_time": "Now",
-        }).status_code, 200)
-        pending = self.client.get("/callbacks/my-requests", headers=customer).json()[0]
+        other_customer = self.auth(self.account("OtherCustomer", "customer", "+12025550104"))
+        other_provider = self.auth(self.account("OtherProvider", "provider", "+12025550105"))
+
+        listings = self.client.get("/providers/listings/home-daily-life", params={"service_key": "plumber"})
+        self.assertEqual(listings.status_code, 200, listings.text)
+        self.assertEqual([item["id"] for item in listings.json()], [provider_id])
+        self.assertNotIn("+12025550101", listings.text)
+        self.assertNotIn("+12025550102", listings.text)
+        self.assertIsNone(self.client.get(f"/providers/{provider_id}").json()["profile"]["whatsapp"])
+
+        params = {"provider_id": provider_id, "requested_time": "Now"}
+        for headers in (customer, customer, other_customer):
+            created = self.client.post("/callbacks/create", headers=headers, params=params)
+            self.assertEqual(created.status_code, 200, created.text)
+            self.assertNotIn("+12025550101", created.text)
+        self.assertEqual(self.client.get("/callbacks/provider", headers=customer).status_code, 403)
+        self.assertEqual(self.client.get("/callbacks/provider", headers=other_provider).json(), [])
+        incoming = self.client.get("/callbacks/provider", headers=provider)
+        self.assertEqual(len(incoming.json()), 2)
+        self.assertEqual(incoming.headers["Cache-Control"], "private, no-store")
+        self.assertNotIn("+12025550103", incoming.text)
+        self.assertEqual({item["customer_name"] for item in incoming.json()}, {"Customer", "OtherCustomer"})
+
+        pending_response = self.client.get("/callbacks/my-requests", headers=customer)
+        self.assertEqual(pending_response.headers["Cache-Control"], "private, no-store")
+        pending, = pending_response.json()
         self.assertIsNone(pending["phone"])
         self.assertIsNone(self.client.get(path, headers=customer).json()["profile"]["whatsapp"])
-        self.assertEqual(self.client.put("/callbacks/accept/" + str(pending["id"]), headers=provider).status_code, 200)
+        accept = "/callbacks/accept/" + str(pending["id"])
+        for headers in (customer, other_provider):
+            self.assertEqual(self.client.put(accept, headers=headers).status_code, 404)
+        self.assertEqual(self.client.put(accept).status_code, 401)
+        self.assertEqual(self.client.put(accept, headers=provider).status_code, 200)
+        self.assertEqual(self.client.put(accept, headers=provider).status_code, 200)
+        self.assertEqual(self.client.put(f"/callbacks/reject/{pending['id']}", headers=provider).status_code, 409)
         accepted = self.client.get("/callbacks/my-requests", headers=customer).json()[0]
         self.assertEqual(accepted["phone"], "+12025550101")
-        self.assertEqual(self.client.get(path, headers=customer).json()["profile"]["whatsapp"], "+12025550101")
+        service = self.client.get(path, headers=customer)
+        self.assertEqual(service.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(service.json()["profile"]["whatsapp"], "+12025550101")
         self.assertIsNone(self.client.get(path).json()["profile"]["whatsapp"])
+        self.assertIsNone(self.client.get(path, headers=other_customer).json()["profile"]["whatsapp"])
+        other_request, = self.client.get("/callbacks/my-requests", headers=other_customer).json()
+        self.assertIsNone(other_request["phone"])
+        self.assertEqual(self.client.put(f"/callbacks/reject/{other_request['id']}", headers=provider).status_code, 200)
+        rejected, = self.client.get("/callbacks/my-requests", headers=other_customer).json()
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertIsNone(rejected["phone"])
+        self.assertIsNone(self.client.get(path, headers=other_customer).json()["profile"]["whatsapp"])
+
+    def test_callback_requires_a_contact_before_acceptance(self):
+        from app.core.database import SessionLocal
+        from app.models.provider_profile import ProviderProfile
+
+        provider = self.account("ProfileContactProvider", "provider", "")
+        provider_id = provider["user_id"]
+        customer = self.auth(self.account("ProfileContactCustomer", "customer", ""))
+        created = self.client.post("/callbacks/create", headers=customer, params={
+            "provider_id": provider_id, "requested_time": "Tomorrow Morning",
+        })
+        self.assertEqual(created.status_code, 200)
+        pending, = self.client.get("/callbacks/my-requests", headers=customer).json()
+        accept = f"/callbacks/accept/{pending['id']}"
+        self.assertEqual(self.client.put(accept, headers=self.auth(provider)).status_code, 409)
+        self.assertIsNone(self.client.get("/callbacks/my-requests", headers=customer).json()[0]["phone"])
+        with SessionLocal() as db:
+            db.add(ProviderProfile(user_id=provider_id, business_name="Profile Contact", whatsapp=" +12025550107 "))
+            db.commit()
+        self.assertEqual(self.client.put(accept, headers=self.auth(provider)).status_code, 200)
+        self.assertEqual(self.client.get("/callbacks/my-requests", headers=customer).json()[0]["phone"], "+12025550107")

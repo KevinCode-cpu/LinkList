@@ -7,34 +7,34 @@ import {
   getMyRequests
 } from "../api/callbacks";
 
+import { getAccessToken, useAccessToken } from "../lib/session";
+
 const MyRequestsPage = () => {
 
-  const [requests,
-  setRequests] =
-    useState([]);
+  const token = useAccessToken();
+  const [result, setResult] = useState(null);
+  const requests = result?.token === token ? result.requests : [];
 
   useEffect(() => {
-
-    const load =
-      async () => {
-
-        const token =
-          localStorage.getItem(
-            "access_token"
-          );
-
-        const data =
-          await getMyRequests(
-            token
-          );
-
-        setRequests(data);
-
-      };
-
+    if (!token) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const requests = await getMyRequests(controller.signal);
+        if (!controller.signal.aborted && getAccessToken() === token) {
+          setResult({ token, requests });
+        }
+      } catch {
+        if (!controller.signal.aborted) setResult(null);
+      }
+    };
     load();
-
-  }, []);
+    window.addEventListener("focus", load);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", load);
+    };
+  }, [token]);
 
   return (
 
@@ -94,7 +94,7 @@ const MyRequestsPage = () => {
 
             {
 
-              req.phone && (
+              req.status === "accepted" && req.phone && (
 
                 <div
                   className="

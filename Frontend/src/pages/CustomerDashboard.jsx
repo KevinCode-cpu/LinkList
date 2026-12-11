@@ -48,11 +48,6 @@ async () => {
 
   try {
 
-    console.log(
-      "TOKEN:",
-      token
-    );
-
     const user =
       await getProfile(
         token
@@ -79,14 +74,7 @@ async () => {
   try {
 
     const callbacks =
-      await getMyRequests(
-        token
-      );
-
-    console.log(
-      "CALLBACKS:",
-      callbacks
-    );
+      await getMyRequests();
 
     setRequests(
       callbacks || []
@@ -408,7 +396,7 @@ async () => {
                 </p>
 
                 {
-                  req.phone && (
+                  req.status === "accepted" && req.phone && (
 
                     <p
                       className="

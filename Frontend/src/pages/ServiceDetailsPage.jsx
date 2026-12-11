@@ -2,37 +2,26 @@ import React, { useEffect, useState } from "react";
 import API from "../api/api";
 import { useParams } from "react-router-dom";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
-import { getSingleService } from "../api/services";
+import { useAccessToken } from "../lib/session";
 
 const ServiceDetailsPage = () => {
 
   const { id } = useParams();
 
-  const [service, setService] = useState(null);
-
-  const [loading, setLoading] = useState(true);
+  const token = useAccessToken();
+  const [result, setResult] = useState(null);
+  const loading = result?.id !== id || result?.token !== token;
+  const service = loading ? null : result.service;
 
   useEffect(() => {
-  
-
-    API.get(`/public/service/${id}`)
-
-.then((res) => {
-
-    setService(res.data);
-
-    setLoading(false);
-
-})
-      .catch((err) => {
-
-        console.log(err);
-
-        setLoading(false);
-
-      });
-
-  }, [id]);
+    const controller = new AbortController();
+    API.get(`/public/service/${id}`, { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) setResult({ id, token, service: data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ id, token, service: null });
+    });
+    return () => controller.abort();
+  }, [id, token]);
 
   if (loading) {
     return <LoadingSkeleton />;
@@ -46,6 +35,11 @@ const ServiceDetailsPage = () => {
       </div>
     );
   }
+
+  const phone = service.profile.whatsapp;
+  const digits = phone?.replace(/\D/g, "");
+  const whatsapp = digits?.length === 10 && !phone.startsWith("+") ? `91${digits}` : digits;
+  const callNumber = phone?.startsWith("+") ? `+${digits}` : digits;
 
   return (
 
@@ -157,26 +151,22 @@ const ServiceDetailsPage = () => {
 
           </div>
 
-          <button className="mt-10 w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl text-lg font-semibold">
-
-            <a
-              href={`tel:${service.profile.whatsapp}`}
-            >
-              <button className="...">
+          <div className="mt-10 w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl text-lg font-semibold text-center">
+            <a href={digits ? `tel:${callNumber}` : undefined}>
+              <button className="..." disabled={!digits}>
                 Call Provider
               </button>
             </a>
             <a
-              href={`https://wa.me/91${service.profile.whatsapp}`}
+              href={digits ? `https://wa.me/${whatsapp}` : undefined}
               target="_blank"
               rel="noreferrer"
             >
-              <button className="...">
+              <button className="..." disabled={!digits}>
                 WhatsApp
               </button>
             </a>
-
-          </button>
+          </div>
 
         </div>
 

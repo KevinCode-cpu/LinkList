@@ -613,7 +613,7 @@ Signed in as
 
         <div
 
-            onClick={() =>  alert("Coming Soon")}
+            onClick={() => navigate("/my-requests")}
 
             className="
             group

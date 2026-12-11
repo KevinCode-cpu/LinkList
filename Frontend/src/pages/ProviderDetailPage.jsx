@@ -91,39 +91,56 @@ const [reviews,setReviews]=useState([]);
 const [showCallback,setShowCallback]=useState(false);
 
 const [requestedTime,setRequestedTime]=useState("Now");
+const [sendingCallback, setSendingCallback] = useState(false);
 
-useEffect(()=>{
+const sendCallback = async () => {
+  if (demoProvider) {
+    alert("Callback requests are unavailable for demo providers.");
+    return;
+  }
+  setSendingCallback(true);
+  try {
+    await createCallbackRequest(provider.profile.user_id, requestedTime);
+    alert("Callback request sent successfully.");
+    setShowCallback(false);
+  } catch (error) {
+    alert(error.response?.data?.detail || "Unable to send the callback request.");
+  } finally {
+    setSendingCallback(false);
+  }
+};
 
-const token=getAccessToken();
-
-if(token){
-
-addRecentlyViewed(id,token);
-
-}
-
-getProvider(id)
-
-.then((data)=>{
-
-setProvider(data);
-
-if(data.services.length){
-
-getReviews(data.services[0].id)
-
-.then(setReviews);
-
-}
-
-});
-
-},[id]);
+const serviceId = location.state?.serviceId;
+useEffect(() => {
+  if (demoProvider) return;
+  let active = true;
+  setProvider(null);
+  setReviews([]);
+  getProvider(id).then(async data => {
+    if (!active) return;
+    setProvider(data);
+    if (!data.profile) return;
+    const token = getAccessToken();
+    if (token) addRecentlyViewed(id, token).catch(() => {});
+    const service = data.services.find(item => item.id === serviceId) || data.services[0];
+    if (service) {
+      const reviews = await getReviews(service.id);
+      if (active) setReviews(reviews);
+    }
+  }).catch(() => {
+    if (active) setProvider(current => current || { profile: null });
+  });
+  return () => { active = false; };
+}, [id, serviceId, demoProvider]);
 
 if(!demoProvider && !provider){
 
 return <LoadingSkeleton />;
 
+}
+
+if (!demoProvider && !provider.profile) {
+  return <div className="p-10 text-center">Provider not found</div>;
 }
 
 const displayProvider = demoProvider || provider;
@@ -150,13 +167,13 @@ experience_years:demoProvider.experience
 
 :
 
-provider.services[0];
+provider.services.find(item => item.id === serviceId) || provider.services[0] || {};
 
 const displayName=
 
 demoProvider?.business_name ||
 
-provider.profile.business_name;
+provider?.profile?.business_name || "Provider";
 
 const displayRating=
 
@@ -186,13 +203,13 @@ const displayJobs=
 
 demoProvider?.jobs_completed ??
 
-provider.jobs_completed;
+provider?.jobs_completed;
 
 const displayResponse=
 
 demoProvider?.response_rate ??
 
-provider.response_rate;
+provider?.response_rate;
 
 const displayAvailable=
 
@@ -205,10 +222,6 @@ demoProvider.is_available==="true"
 :
 
 provider.is_available;
-
-const displayWhatsapp=
-
-demoProvider?.whatsapp;
 
 const displayHours=
 
@@ -252,7 +265,7 @@ demoProvider?.hourly_rate;
 
 let portfolio=[];
 
-const title=service.title.toLowerCase();
+const title=(service.title || "").toLowerCase();
 
 if(title.includes("electric"))
 
@@ -1562,37 +1575,9 @@ py-3
 font-semibold
 "
 
-onClick={async()=>{
+disabled={sendingCallback}
 
-const token=
-
-getAccessToken();
-
-if(demoProvider){
-
-alert("Callback request sent successfully.");
-
-setShowCallback(false);
-
-return;
-
-}
-
-await createCallbackRequest(
-
-provider.profile.user_id,
-
-requestedTime,
-
-token
-
-);
-
-alert("Callback request sent successfully.");
-
-setShowCallback(false);
-
-}}
+onClick={sendCallback}
 
 >
 

@@ -9,6 +9,7 @@ from app.core.config import get_db
 from app.models.service import Service
 from app.models.provider_profile import ProviderProfile
 from app.models.user import User
+from app.scripts.seed_demo_providers import SERVICES
 from app.services.category_mapper import CATEGORY_MAP, normalize_category
 
 router = APIRouter(
@@ -65,6 +66,44 @@ def get_providers_by_category(
     
     return providers
 
+
+@router.get("/listings/{category}")
+def list_provider_cards(category: str, service_key: str | None = None, db: Session = Depends(get_db)):
+    category = category.strip().lower()
+    entries = [(key, label) for group, key, label in SERVICES if group == category]
+    if service_key:
+        entries = [(key, label) for key, label in entries if key == service_key]
+        if not entries:
+            return []
+
+    categories = {category} if not service_key else set()
+    for key, label in entries:
+        categories.update((key, key.replace("_", " "), label.lower()))
+        categories.update(CATEGORY_MAP.get(normalize_category(key), []))
+
+    profile_id = select(func.max(ProviderProfile.id)).where(
+        ProviderProfile.user_id == User.id,
+        ProviderProfile.is_demo.is_not(True),
+    ).correlate(User).scalar_subquery()
+    rows = db.execute(select(Service, ProviderProfile, User).join(
+        User, User.id == Service.provider_id,
+    ).join(ProviderProfile, ProviderProfile.id == profile_id).where(
+        User.role == "provider",
+        func.lower(func.trim(Service.category)).in_(categories),
+    ).order_by(func.coalesce(Service.average_rating, 0).desc(), Service.id))
+    return [
+        {
+            "id": user.id, "service_id": service.id, "business_name": profile.business_name or user.full_name,
+            "experience": service.experience_years or profile.experience_years,
+            "rating": service.average_rating, "hourly_rate": service.hourly_rate,
+            "base_price": service.fixed_price, "payment_type": "base" if service.payment_type == "fixed" else "hourly",
+            "district": service.district, "state": service.state, "is_verified": profile.is_verified,
+            "is_available": bool(user.is_available and profile.is_available is not False),
+            "jobs_completed": profile.jobs_completed, "response_rate": profile.response_rate,
+        }
+        for service, profile, user in rows
+    ]
+
 @router.get("/match", summary="Find available service providers in your district")
 def match_providers(
     category: Annotated[str, Query(min_length=1, max_length=100)],
@@ -117,8 +156,9 @@ def get_provider_details(
     profile = db.query(
         ProviderProfile
     ).filter(
-        ProviderProfile.user_id == provider_id
-    ).first()
+        ProviderProfile.user_id == provider_id,
+        ProviderProfile.is_demo.is_not(True),
+    ).order_by(ProviderProfile.id.desc()).first()
 
     if not profile:
         return {

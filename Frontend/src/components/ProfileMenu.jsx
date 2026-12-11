@@ -130,7 +130,7 @@ text-lg
                         <button
                             onClick={() => {
     setOpen(false);
-    navigate("/account");
+    navigate(localStorage.getItem("user_role") === "provider" ? "/provider-dashboard" : "/account");
 }}
                             className="w-full text-left px-5 py-4 hover:bg-gray-100"
                         >
