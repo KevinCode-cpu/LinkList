@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from app.api.public import public_profile
 
 from app.core.config import get_db
 from app.core.dependencies import get_current_user
@@ -39,7 +40,7 @@ def create_profile(
 
     db.refresh(profile)
 
-    return profile
+    return public_profile(profile)
 
 @router.get("/{user_id}")
 def get_profile(
@@ -53,4 +54,4 @@ def get_profile(
         ProviderProfile.user_id == user_id
     ).first()
 
-    return profile
+    return public_profile(profile) if profile else None

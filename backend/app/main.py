@@ -1,12 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.database import Base, engine
+from sqlalchemy import text
+from app.core.database import DATABASE_SCHEMA, engine
+from app.core.migrate import prepare_database
 from app.api import otp
 from app.models.provider_profile import ProviderProfile
 from app.api import provider_profiles
 from app.api import public
 from app.api import saved_providers
-from app.core import firebase
 # import models
 from app.api import applications
 from app.api import reviews
@@ -52,7 +53,7 @@ app.add_middleware(
 
 @app.on_event("startup")
 def startup():
-    Base.metadata.create_all(bind=engine)
+    prepare_database()
 
 app.include_router(applications.router)
 app.include_router(reviews.router)
@@ -78,3 +79,10 @@ app.include_router(profile.router)
 @app.get("/")
 def home():
     return {"message": "LinkList API running"}
+
+
+@app.get("/healthz")
+def readiness():
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "ok", "storage": "supabase" if DATABASE_SCHEMA else engine.dialect.name}

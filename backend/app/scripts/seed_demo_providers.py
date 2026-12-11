@@ -1,16 +1,9 @@
 import random
 
+from sqlalchemy import select
+
 from app.core.database import SessionLocal
 from app.models.demo_provider import DemoProvider
-
-db = SessionLocal()
-
-# -------------------------------------------------------
-# DELETE OLD DATA
-# -------------------------------------------------------
-
-db.query(DemoProvider).delete()
-db.commit()
 
 # -------------------------------------------------------
 # MASTER SERVICES
@@ -257,25 +250,6 @@ def business_name(service):
     )
 
 
-def whatsapp():
-
-    return (
-
-        "9"
-
-        +
-
-        "".join(
-
-            random.choice("0123456789")
-
-            for _ in range(9)
-
-        )
-
-    )
-
-
 def rating():
 
     return round(
@@ -372,97 +346,94 @@ def profile_image(service_key):
 # GENERATE PROVIDERS
 # -------------------------------------------------------
 
-TOTAL_CREATED = 0
+def seed_demo_providers(db):
+    if db.scalar(select(DemoProvider.id).limit(1)) is not None:
+        return 0
+    TOTAL_CREATED = 0
 
-print("\nGenerating demo providers...\n")
+    for category, service_key, service_name in SERVICES:
 
-for category, service_key, service_name in SERVICES:
+        for i in range(10):
 
-    print(f"Creating providers for: {service_name}")
+            pay = payment()
 
-    for i in range(10):
+            provider = DemoProvider(
 
-        pay = payment()
+                business_name=business_name(service_name) + " (Demo)",
 
-        provider = DemoProvider(
+                owner_name=owner_name(),
 
-            business_name=business_name(service_name),
+                service_name=service_name,
 
-            owner_name=owner_name(),
+                service_key=service_key,
 
-            service_name=service_name,
+                category=category,
 
-            service_key=service_key,
+                experience=random.randint(1,20),
 
-            category=category,
+                hourly_rate=pay["hourly_rate"],
 
-            experience=random.randint(1,20),
+                base_price=pay["base_price"],
 
-            hourly_rate=pay["hourly_rate"],
+                payment_type=pay["payment_type"],
 
-            base_price=pay["base_price"],
+                rating=rating(),
 
-            payment_type=pay["payment_type"],
+                total_reviews=random.randint(25,450),
 
-            rating=rating(),
+                jobs_completed=random.randint(50,1200),
 
-            total_reviews=random.randint(25,450),
+                response_rate=random.randint(90,100),
 
-            jobs_completed=random.randint(50,1200),
+                district=random.choice(DISTRICTS),
 
-            response_rate=random.randint(90,100),
+                state="Jharkhand",
 
-            district=random.choice(DISTRICTS),
+                whatsapp=None,
 
-            state="Jharkhand",
+                profile_image=profile_image(service_key),
 
-            whatsapp=whatsapp(),
+                is_verified=random.choice(
+                    [True,True,True,True,False]
+                ),
 
-            profile_image=profile_image(service_key),
+                is_available=random.choice(
+                    ["true","false"]
+                ),
 
-            is_verified=random.choice(
-                [True,True,True,True,False]
-            ),
+                member_since=random.randint(
+                    2018,
+                    2025
+                ),
 
-            is_available=random.choice(
-                ["true","false"]
-            ),
+                languages=random.choice(
+                    LANGUAGES
+                ),
 
-            member_since=random.randint(
-                2018,
-                2025
-            ),
+                response_time=random.choice(
+                    RESPONSE_TIME
+                ),
 
-            languages=random.choice(
-                LANGUAGES
-            ),
+                service_radius=random.choice(
+                    [5,10,15,20,25]
+                ),
 
-            response_time=random.choice(
-                RESPONSE_TIME
-            ),
+                emergency_service=random.choice(
+                    [True,False]
+                ),
 
-            service_radius=random.choice(
-                [5,10,15,20,25]
-            ),
+                working_hours=random.choice(
+                    WORKING_HOURS
+                )
 
-            emergency_service=random.choice(
-                [True,False]
-            ),
-
-            working_hours=random.choice(
-                WORKING_HOURS
             )
 
-        )
+            db.add(provider)
 
-        db.add(provider)
+            TOTAL_CREATED += 1
+    return TOTAL_CREATED
 
-        TOTAL_CREATED += 1
 
-db.commit()
-
-print("\n===================================")
-print(f"{TOTAL_CREATED} Demo Providers Inserted")
-print("===================================\n")
-
-db.close()
+if __name__ == "__main__":
+    with SessionLocal.begin() as session:
+        print(f"Inserted {seed_demo_providers(session)} demo providers")

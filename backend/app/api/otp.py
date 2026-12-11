@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from random import randint
+from os import getenv
 
 from app.core.config import get_db
 from app.core.security import create_access_token
@@ -17,6 +18,8 @@ otp_storage = {}
 
 @router.post("/send")
 def send_otp(phone: str):
+    if getenv("RENDER") == "true":
+        raise HTTPException(503, "SMS sign-in is unavailable")
 
     otp = str(randint(100000, 999999))
 
@@ -36,6 +39,8 @@ def verify_otp(
     role: str,
     db: Session = Depends(get_db)
 ):
+    if getenv("RENDER") == "true":
+        raise HTTPException(503, "SMS sign-in is unavailable")
 
     saved_otp = otp_storage.get(phone)
 

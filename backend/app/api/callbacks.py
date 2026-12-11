@@ -1,172 +1,90 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
 from app.core.dependencies import get_current_user
-
 from app.models.callback_request import CallbackRequest
-from app.models.service import Service
 from app.models.user import User
 
-router = APIRouter(
-    prefix="/callbacks",
-    tags=["Callback Requests"]
-)
+router = APIRouter(prefix="/callbacks", tags=["Callback Requests"])
+
 
 @router.post("/create")
 def create_callback_request(
-    provider_id: int,
-    requested_time: str,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
+    provider_id: int, requested_time: str,
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
+    if current_user.role != "customer":
+        raise HTTPException(403, "Only customers can request callbacks")
+    requested_time = requested_time.strip()
+    if not requested_time or len(requested_time) > 100:
+        raise HTTPException(422, "Enter a preferred callback time")
+    provider = db.scalar(select(User).where(User.id == provider_id, User.role == "provider").with_for_update())
+    if provider is None:
+        raise HTTPException(404, "Provider not found")
+    if not provider.is_available:
+        raise HTTPException(409, "Provider is unavailable")
+    pending = db.scalar(select(CallbackRequest.id).where(
+        CallbackRequest.customer_id == current_user.id, CallbackRequest.provider_id == provider.id,
+        CallbackRequest.status == "pending",
+    ).limit(1))
+    if pending is None:
+        db.add(CallbackRequest(customer_id=current_user.id, provider_id=provider.id, requested_time=requested_time))
+        db.commit()
+    return {"message": "Callback request sent"}
 
-    request = CallbackRequest(
-        customer_id=current_user.id,
-        provider_id=provider_id,
-        requested_time=requested_time
-    )
-
-    db.add(request)
-    db.commit()
-
-    return {
-        "message": "Callback request sent"
-    }
 
 @router.get("/provider")
-def provider_requests(
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
+def provider_requests(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return db.scalars(select(CallbackRequest).where(
+        CallbackRequest.provider_id == current_user.id,
+    ).order_by(CallbackRequest.id.desc())).all()
 
-    requests = db.query(
-        CallbackRequest
-    ).filter(
-        CallbackRequest.provider_id ==
-        current_user.id
-    ).all()
 
-    return requests
+def decide(request_id: int, status: str, provider: User, db: Session):
+    request = db.get(CallbackRequest, request_id)
+    if request is None or request.provider_id != provider.id or provider.role != "provider":
+        raise HTTPException(404, "Request not found")
+    if request.status != status:
+        result = db.execute(update(CallbackRequest).where(
+            CallbackRequest.id == request_id, CallbackRequest.status == "pending",
+        ).values(status=status))
+        if result.rowcount != 1:
+            db.refresh(request)
+            if request.status != status:
+                raise HTTPException(409, "This request has already been answered")
+        db.commit()
+    return {"message": f"Request {status}"}
+
 
 @router.put("/accept/{request_id}")
-def accept_request(
-    request_id: int,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
+def accept_request(request_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return decide(request_id, "accepted", current_user, db)
 
-    req = db.query(
-        CallbackRequest
-    ).filter(
-        CallbackRequest.id == request_id
-    ).first()
-
-    if not req:
-        return {"message": "Request not found"}
-
-    if req.provider_id != current_user.id:
-        return {"message": "Unauthorized"}
-
-    req.status = "accepted"
-
-    db.commit()
-
-    return {
-        "message": "Request accepted"
-    }
 
 @router.put("/reject/{request_id}")
-def reject_request(
-    request_id: int,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
+def reject_request(request_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return decide(request_id, "rejected", current_user, db)
 
-    req = db.query(
-        CallbackRequest
-    ).filter(
-        CallbackRequest.id == request_id
-    ).first()
-
-    if not req:
-       return {"message": "Request not found"}
-
-    if req.provider_id != current_user.id:
-       return {"message": "Unauthorized"}
-
-    req.status = "rejected"
-
-    db.commit()
-
-    return {
-        "message": "Request rejected"
-    }
 
 @router.get("/my-requests")
-def my_requests(
+def my_requests(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = db.execute(select(CallbackRequest, User.full_name, User.phone).outerjoin(
+        User, User.id == CallbackRequest.provider_id,
+    ).where(CallbackRequest.customer_id == current_user.id).order_by(CallbackRequest.id.desc()))
+    return [
+        {
+            "id": req.id, "requested_time": req.requested_time, "status": req.status,
+            "provider_name": name or "Provider", "phone": phone if req.status == "accepted" else None,
+        }
+        for req, name, phone in rows
+    ]
 
-    current_user=Depends(
-        get_current_user
-    ),
-
-    db: Session = Depends(get_db)
-
-):
-
-    requests = db.query(
-        CallbackRequest
-    ).filter(
-
-        CallbackRequest.customer_id ==
-        current_user.id
-
-    ).all()
-
-    result = []
-
-    for req in requests:
-
-        provider = db.query(User).filter(
-            User.id == req.provider_id
-        ).first()
-
-        result.append({
-
-            "id": req.id,
-
-            "requested_time":
-            req.requested_time,
-
-            "status":
-            req.status,
-
-            "provider_name":
-            provider.full_name,
-
-            "phone":
-            provider.phone
-            if req.status == "accepted"
-            else None
-
-        })
-
-    return result
 
 @router.get("/my")
-def my_callbacks(
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    callbacks = (
-        db.query(CallbackRequest)
-        .filter(
-            CallbackRequest.customer_id == current_user.id
-        )
-        .order_by(
-            CallbackRequest.created_at.desc()
-        )
-        .all()
-    )
-
-    return callbacks
+def my_callbacks(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return db.scalars(select(CallbackRequest).where(
+        CallbackRequest.customer_id == current_user.id,
+    ).order_by(CallbackRequest.created_at.desc())).all()

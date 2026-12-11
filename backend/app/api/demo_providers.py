@@ -71,6 +71,6 @@ def get_demo_providers(
         )
 
     return [
-        dict(row._mapping)
+        {**row._mapping, "whatsapp": None}
         for row in result
     ]

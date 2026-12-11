@@ -115,8 +115,7 @@ def my_saved_providers(
                 "experience":
                 profile.experience_years,
 
-                "whatsapp":
-                profile.whatsapp
+                "whatsapp": None
 
             })
 

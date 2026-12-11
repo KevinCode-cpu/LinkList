@@ -14,6 +14,7 @@ from app.models.user import User
 
 from app.schemas.job import (
     JobCreate,
+    JobPost,
     JobResponse
 )
 
@@ -21,6 +22,21 @@ router = APIRouter(
     prefix="/jobs",
     tags=["Jobs"]
 )
+
+
+@router.post("/post")
+def post_job(
+    job: JobPost,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "customer":
+        raise HTTPException(403, "Only customers can post jobs")
+    new_job = Job(customer_id=current_user.id, **job.model_dump())
+    db.add(new_job)
+    db.commit()
+    db.refresh(new_job)
+    return {"id": new_job.id, "message": "Job posted successfully"}
 
 
 @router.post(
@@ -165,7 +181,7 @@ def update_job_status(
 
     )
 
-    if not job:
+    if not job or job.customer_id != current_user.id:
 
         raise HTTPException(
 

@@ -1,20 +1,13 @@
-import os
+from functools import lru_cache
+from os import getenv
+
 import firebase_admin
 from firebase_admin import credentials
 
-# On Render use secret file, locally use credentials folder
-cred_path = os.getenv(
-    "FIREBASE_CREDENTIALS",
-    os.path.abspath(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "credentials",
-            "firebase-admin.json"
-        )
-    )
-)
 
-if not firebase_admin._apps:
-    cred = credentials.Certificate(cred_path)
-    firebase_admin.initialize_app(cred)
+@lru_cache
+def google_app():
+    credential_file = getenv("FIREBASE_CREDENTIALS")
+    if not credential_file:
+        return None
+    return firebase_admin.initialize_app(credentials.Certificate(credential_file), name="linklist-google")
