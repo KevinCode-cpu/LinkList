@@ -22,6 +22,7 @@ import ServiceDetailsPage from './pages/ServiceDetailsPage';
 import CategoryProvidersPage from "./pages/CategoryProvidersPage";
 import ProviderDetailPage from "./pages/ProviderDetailPage";
 import ProviderDashboardPage from "./pages/ProviderDashboardPage";
+import ProviderSetupPage from "./pages/ProviderSetupPage";
 import MyRequestsPage from "./pages/MyRequestsPage";
 import SavedProvidersPage from "./pages/SavedProviders";
 import CustomerDashboard from "./pages/CustomerDashboard";
@@ -43,8 +44,9 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
 
 <Route
     path="/provider-dashboard"
-    element={<ProtectedRoute><ProviderDashboardPage /></ProtectedRoute>}
+    element={<ProtectedRoute role="provider"><ProviderDashboardPage /></ProtectedRoute>}
 />
+          <Route path="/provider-setup" element={<ProtectedRoute role="provider"><ProviderSetupPage /></ProtectedRoute>} />
           <Route
             path="/post-job"
             element={<PostJobPage />}

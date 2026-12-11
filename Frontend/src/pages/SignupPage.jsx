@@ -6,9 +6,7 @@ import { UserPlus, Mail, Lock, User, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useToast } from '@/components/ui/use-toast';
-import { registerUser, loginWithGoogle } from "../api/auth";
-import { sendOtp } from "../api/otp";
+import { registerUser, loginUser, loginWithGoogle } from "../api/auth";
 import { signInWithPopup } from "firebase/auth";
 
 import {
@@ -19,15 +17,18 @@ import { saveSession } from "../lib/session";
 
 const SignupPage = () => {
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
+    role: 'customer',
     mobile: '',
+    otp: '',
     email: '',
     password: '',
     confirmPassword: ''
   });
   const [errors, setErrors] = useState({});
+  const isProvider = formData.role === "provider";
 
   const handleChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -44,10 +45,11 @@ const SignupPage = () => {
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Email is invalid';
     }
+    if (isProvider && formData.mobile && formData.mobile.length !== 10) newErrors.mobile = 'Enter a 10-digit mobile number';
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (formData.password.length < (isProvider ? 8 : 6)) {
+      newErrors.password = `Password must be at least ${isProvider ? 8 : 6} characters`;
     }
     if (!formData.confirmPassword) {
       newErrors.confirmPassword = 'Please confirm your password';
@@ -59,42 +61,36 @@ const SignupPage = () => {
     return Object.keys(newErrors).length === 0;
   };
 
- const handleSignup = async (e) => {
-  e.preventDefault();
-  if (!validateForm()) return;
-
-  const data = {
-    full_name: formData.name.trim(),
-    email: formData.email,
-    phone: formData.mobile,
-    password: formData.password,
-    role: "customer"
+  const handleSignup = async (event) => {
+    event.preventDefault();
+    if (submitting || !validateForm()) return;
+    const credentials = { email: formData.email.trim(), password: formData.password };
+    setSubmitting(true);
+    try {
+      await registerUser({ ...credentials, full_name: formData.name.trim(), phone: formData.mobile, role: formData.role });
+      if (isProvider) {
+        try {
+          saveSession(await loginUser(credentials));
+          return;
+        } catch {
+          alert("Your provider account is ready. Sign in to set up your profile.");
+        }
+      } else {
+        alert("Signup successful");
+      }
+      navigate("/login", { replace: true });
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      alert(typeof detail === "string" ? detail : "Unable to create your account.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  try {
-    await registerUser(data);
-
-    alert("Signup successful");
-
-    navigate("/login", { replace: true });
-
-  } catch (error) {
-    alert("Signup failed");
-  }
-};
-
-const handleSendOtp = async () => {
-  try {
-    const result = await sendOtp(formData.mobile);
-    alert(result.message);
-  } catch (error) {
-    alert(error.response?.data?.detail || "Unable to send OTP.");
-  }
-};
 const handleGoogleSignup = async () => {
   try {
     const { user } = await signInWithPopup(auth, googleProvider);
-    const session = await loginWithGoogle(await user.getIdToken());
+    const session = await loginWithGoogle(await user.getIdToken(), formData.role);
     saveSession(session, user);
   } catch (error) {
     alert(error.response?.data?.detail || "Google Sign Up failed.");
@@ -131,6 +127,18 @@ const handleGoogleSignup = async () => {
             </div>
 
             <form onSubmit={handleSignup} className="space-y-5">
+              <div className="space-y-2">
+                <Label htmlFor="account-type">Account Type</Label>
+                <select
+                  id="account-type"
+                  value={formData.role}
+                  onChange={event => handleChange("role", event.target.value)}
+                  className="flex h-10 w-full rounded-md border-2 border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                >
+                  <option value="customer">Customer</option>
+                  <option value="provider">Service Provider</option>
+                </select>
+              </div>
               {/* Name */}
               <div className="space-y-2">
                 <Label htmlFor="name">
@@ -155,7 +163,7 @@ const handleGoogleSignup = async () => {
               {/* Mobile Number with OTP */}
 <div className="space-y-2">
   <Label htmlFor="mobile">
-    Mobile Number <span className="text-red-500">*</span>
+    Mobile Number {!isProvider && <span className="text-red-500">*</span>}
   </Label>
   <div className="flex gap-2">
     <div className="relative flex-1">
@@ -178,22 +186,22 @@ const handleGoogleSignup = async () => {
     </div>
     
     {/* Minimal Colored Send OTP Button */}
-    <Button 
+    {!isProvider && <Button
       type="button" 
       variant="default" 
       className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 h-10"
       onClick={() => /* Add OTP Logic here */ console.log("OTP Sent")}
     >
       Send OTP
-    </Button>
+    </Button>}
   </div>
   {errors.mobile && (
     <p className="text-sm text-red-500">{errors.mobile}</p>
   )}
 </div>
 
-{/* OTP Input (Conditionally visible or standard) */}
-<div className="space-y-2">
+{/* OTP Input */}
+{!isProvider && <div className="space-y-2">
   <Label htmlFor="otp">
     Enter OTP <span className="text-red-500">*</span>
   </Label>
@@ -209,7 +217,7 @@ const handleGoogleSignup = async () => {
   {errors.otp && (
     <p className="text-sm text-red-500">{errors.otp}</p>
   )}
-</div>
+</div>}
 
               {/* Email */}
               <div className="space-y-2">
@@ -277,6 +285,7 @@ const handleGoogleSignup = async () => {
               {/* Sign Up Button */}
               <Button
                 type="submit"
+                disabled={submitting}
                 className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white h-11"
               >
                 <UserPlus className="w-5 h-5 mr-2" />

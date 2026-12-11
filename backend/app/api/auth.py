@@ -32,6 +32,11 @@ def login_response(user: User):
 def register(user: UserCreate, db: Session = Depends(get_db)):
     if user.role not in {"customer", "provider"}:
         raise HTTPException(422, "Select a customer or provider account")
+    if not user.full_name.strip() or len(user.full_name.strip()) > 100:
+        raise HTTPException(422, "Enter your full name")
+    min_length = 8 if user.role == "provider" else 6
+    if len(user.password) < min_length or len(user.password.encode()) > 72:
+        raise HTTPException(422, f"Use at least {min_length} characters and at most 72 bytes for your password")
     if find_user(db, user.email):
         raise HTTPException(400, "Email already registered")
     phone = user.phone.strip() or None
@@ -78,7 +83,7 @@ def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
     if user is None:
         user = User(
             full_name=claims.get("name") or email, email=email.strip().lower(),
-            password_hash="GOOGLE_LOGIN", role="customer", is_verified=True,
+            password_hash="GOOGLE_LOGIN", role=data.role, is_verified=True,
         )
         db.add(user)
         try:

@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
@@ -6,48 +7,54 @@ from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.models.service import Service
 from app.schemas.service import ServiceCreate
+from app.services.callback_contact import provider_contact_number
+from app.services.catalog import SERVICES, canonical_service_key
+from app.services.provider_account import lock_provider, provider_profile_for, require_provider
 
 router = APIRouter(prefix="/services", tags=["Services"])
 
 
+@router.get("/catalog")
+def service_catalog():
+    return [{"group": group, "key": key, "label": label} for group, key, label in SERVICES]
+
+
 @router.post("/create")
-def create_service(
-    service: ServiceCreate,
-    current_user = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
+def create_service(service: ServiceCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    user = lock_provider(db, current_user)
+    profile = provider_profile_for(db, user.id)
+    if not profile or not (profile.business_name or "").strip() or not db.scalar(
+        select(provider_contact_number()).where(User.id == user.id)
+    ):
+        raise HTTPException(409, "Complete your provider profile before publishing a service")
 
-    # ONLY PROVIDERS CAN CREATE SERVICES
-    if current_user.role != "provider":
-
-        return {
-            "message": "Only providers can create services"
-        }
-
-    new_service = Service(
-
-        provider_id=current_user.id,
-
-        title=service.title,
-        description=service.description,
-        category=service.category,
-        hourly_rate=service.hourly_rate,
-        experience_years=service.experience_years,
-        locality=service.locality,
-        district=service.district,
-        state=service.state,
-        pin_code=service.pin_code
-    )
-
-    db.add(new_service)
-
+    key = canonical_service_key(service.category)
+    if key is None:
+        raise HTTPException(422, "Choose a service from the LinkList catalog")
+    fields = {**service.model_dump(), "category": key, "provider_id": user.id}
+    # The provider row lock serializes repeated submits for the same account.
+    service_id = db.scalar(select(Service.id).filter_by(**fields).order_by(Service.id).limit(1))
+    if service_id is None:
+        listing = Service(**fields)
+        db.add(listing)
+        db.flush()
+        service_id = listing.id
     db.commit()
+    return {"id": service_id, "message": "Service published successfully"}
 
-    db.refresh(new_service)
 
-    return {
-        "message": "Service created successfully"
-    }
+@router.get("/provider-dashboard")
+def provider_dashboard(
+    response: Response, provider_id: int | None = None, current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = require_provider(current_user)
+    if provider_id is not None and provider_id != user.id:
+        raise HTTPException(403, "You can only view your own listings here")
+    response.headers["Cache-Control"] = "private, no-store"
+    services = db.scalars(select(Service).where(Service.provider_id == user.id).order_by(Service.id.desc())).all()
+    return {"total_services": len(services), "services": services}
+
 
 @router.get("/")
 def list_services(db: Session = Depends(get_db)):
@@ -83,14 +90,4 @@ def get_single_service(
         "locality": service.locality,
         "district": service.district,
         "state": service.state
-    }
-
-@router.get("/provider-dashboard")
-def provider_dashboard(provider_id: int, db: Session = Depends(get_db)):
-
-    services = db.query(Service).filter(Service.provider_id == provider_id).all()
-
-    return {
-        "total_services": len(services),
-        "services": services
     }

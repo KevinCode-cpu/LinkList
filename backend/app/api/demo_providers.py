@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.core.config import get_db
+from app.services.catalog import normalize_service_key
 
 router = APIRouter(
     prefix="/demo-providers",
@@ -15,6 +16,8 @@ def get_demo_providers(
     service_key: str = None,
     db: Session = Depends(get_db)
 ):
+    if service_key:
+        service_key = normalize_service_key(service_key)
     
     print("CATEGORY:", category)
     print("SERVICE KEY:", service_key)

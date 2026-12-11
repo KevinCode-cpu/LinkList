@@ -1,10 +1,14 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { sessionDestination, useAccessToken } from "../lib/session";
 
-const ProtectedRoute = ({ children }) => {
+const ProtectedRoute = ({ children, role }) => {
   const token = useAccessToken();
   const location = useLocation();
-  return token ? children : <Navigate to="/login" replace state={{ from: location }} />;
+  if (!token) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (role && (localStorage.getItem("user_role") || localStorage.getItem("role")) !== role) {
+    return <Navigate to="/account" replace />;
+  }
+  return children;
 };
 
 export function GuestRoute({ children }) {

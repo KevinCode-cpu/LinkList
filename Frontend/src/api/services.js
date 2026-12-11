@@ -1,8 +1,16 @@
 import API from "./api";
 
-export const createService = (data, provider_id) => {
-  return API.post(`/services/create?provider_id=${provider_id}`, data);
+export const createService = async (data) => {
+  return (await API.post("/services/create", data)).data;
 };
+
+export async function getServiceCatalog(signal) {
+  return (await API.get("/services/catalog", { signal })).data;
+}
+
+export async function getProviderServices(signal) {
+  return (await API.get("/services/provider-dashboard", { signal })).data;
+}
 
 export const getServices = async () => {
   const res = await API.get("/services/");

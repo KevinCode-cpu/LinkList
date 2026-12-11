@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { acceptRequest, getProviderRequests, rejectRequest } from "../api/callbacks";
 import { useAccessToken } from "../lib/session";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { getProviderProfile } from "../api/profile";
+import { getProviderServices } from "../api/services";
 import {
     UserCircle,
     ShieldCheck,
@@ -22,12 +24,17 @@ import {
 const ProviderDashboard = () => {
 
     const navigate = useNavigate();
+    const { state } = useLocation();
 
     const providerName =
         localStorage.getItem("user_name") ||
         "Service Provider";
 
     const token = useAccessToken();
+    const [owner, setOwner] = useState(null);
+    const [listings, setListings] = useState(null);
+    const [listingError, setListingError] = useState(false);
+    const hasProfile = Boolean(owner?.profile?.business_name?.trim() && owner?.phone);
     const [requests, setRequests] = useState([]);
     const [loaded, setLoaded] = useState(false);
     const [loadError, setLoadError] = useState(false);
@@ -47,6 +54,15 @@ const ProviderDashboard = () => {
         });
         return () => controller.abort();
     }, [token]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        getProviderProfile(controller.signal).then(setOwner).catch(() => {});
+        getProviderServices(controller.signal).then(({ services }) => setListings(services)).catch(() => {
+            if (!controller.signal.aborted) setListingError(true);
+        });
+        return () => controller.abort();
+    }, []);
 
     const decideCallback = async (requestId, accept) => {
         if (updating !== null) return;
@@ -163,7 +179,7 @@ const ProviderDashboard = () => {
                                     "
                                 >
 
-                                    ✔ Verified Provider
+                                    {owner?.profile?.is_verified ? "✔ Verified Provider" : "Service Provider"}
 
                                 </span>
 
@@ -178,7 +194,7 @@ const ProviderDashboard = () => {
                                     "
                                 >
 
-                                    🟢 Available
+                                    {owner?.profile ? (owner.profile.is_available ? "🟢 Available" : "Unavailable") : "Profile setup"}
 
                                 </span>
 
@@ -244,7 +260,7 @@ const ProviderDashboard = () => {
                                 <button
 
                                     onClick={() =>
-                                        navigate("/profile")
+                                        navigate("/provider-setup")
                                     }
 
                                     className="
@@ -261,9 +277,12 @@ const ProviderDashboard = () => {
 
                                 >
 
-                                    Edit Profile
+                                    {hasProfile ? "Edit Provider Profile" : "Create Provider Profile"}
 
                                 </button>
+                                <Link to="/provider-setup?step=service" className="bg-white/10 border border-white/20 backdrop-blur-md px-6 py-3 rounded-2xl hover:bg-white/20 transition-all">
+                                    Publish a Service
+                                </Link>
 
                             </div>
 
@@ -318,7 +337,7 @@ const ProviderDashboard = () => {
 
                                     <span>
 
-                                        Carpenter
+                                        {owner?.profile?.business_name || "Provider profile"}
 
                                     </span>
 
@@ -330,7 +349,7 @@ const ProviderDashboard = () => {
 
                                     <span>
 
-                                        Ranchi, Jharkhand
+                                        {listings?.[0] ? [listings[0].district, listings[0].state].filter(Boolean).join(", ") : "Set your service area"}
 
                                     </span>
 
@@ -395,6 +414,32 @@ const ProviderDashboard = () => {
                                 {/* ===================================================== */}
                 {/* ANALYTICS */}
                 {/* ===================================================== */}
+
+                <section id="published-services" className="bg-white rounded-[30px] shadow-lg p-8 mt-10">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <h2 className="text-3xl font-bold">Published Services</h2>
+                        <Link to="/provider-setup?step=service" className="text-blue-600 font-semibold hover:text-blue-700">Publish a Service</Link>
+                    </div>
+                    {state?.publishedServiceId && <p role="status" className="mt-4 text-green-600">Your service is published.</p>}
+                    <div className="space-y-4 mt-6">
+                        {listingError ? <p className="text-gray-500">Unable to load your listings.</p> : !listings ? (
+                            <p className="text-gray-500">Loading your listings…</p>
+                        ) : listings.length === 0 ? (
+                            <p className="text-gray-500">Your published services will appear here.</p>
+                        ) : listings.map(listing => (
+                            <div key={listing.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5">
+                                <div>
+                                    <h3 className="font-bold text-lg">{listing.title}</h3>
+                                    <p className="text-gray-500 mt-1">{[listing.locality, listing.district, listing.state].filter(Boolean).join(", ")}</p>
+                                    <p className="font-semibold text-blue-600 mt-2">
+                                        {listing.payment_type === "fixed" ? `₹${listing.fixed_price}` : `₹${listing.hourly_rate}/hour`}
+                                    </p>
+                                </div>
+                                <Link to={`/service/${listing.id}`} className="text-blue-600 font-semibold hover:text-blue-700">View Listing</Link>
+                            </div>
+                        ))}
+                    </div>
+                </section>
 
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-7 mt-10">
 

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -20,3 +22,4 @@ class Token(BaseModel):
 
 class GoogleLoginRequest(BaseModel):
     id_token: str
+    role: Literal["customer", "provider"] = "customer"

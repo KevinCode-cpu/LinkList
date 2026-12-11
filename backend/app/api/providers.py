@@ -9,8 +9,9 @@ from app.core.config import get_db
 from app.models.service import Service
 from app.models.provider_profile import ProviderProfile
 from app.models.user import User
-from app.scripts.seed_demo_providers import SERVICES
 from app.services.category_mapper import CATEGORY_MAP, normalize_category
+from app.services.catalog import SERVICES, canonical_service_key, normalize_service_key, service_terms
+from app.services.provider_account import provider_profile_for
 
 router = APIRouter(
     prefix="/providers",
@@ -72,14 +73,14 @@ def list_provider_cards(category: str, service_key: str | None = None, db: Sessi
     category = category.strip().lower()
     entries = [(key, label) for group, key, label in SERVICES if group == category]
     if service_key:
-        entries = [(key, label) for key, label in entries if key == service_key]
+        entries = [(key, label) for key, label in entries if key == normalize_service_key(service_key)]
         if not entries:
             return []
 
     categories = {category} if not service_key else set()
     for key, label in entries:
-        categories.update((key, key.replace("_", " "), label.lower()))
-        categories.update(CATEGORY_MAP.get(normalize_category(key), []))
+        categories.update(service_terms(key, label))
+        categories.add(key.replace("_", "-"))
 
     profile_id = select(func.max(ProviderProfile.id)).where(
         ProviderProfile.user_id == User.id,
@@ -94,6 +95,7 @@ def list_provider_cards(category: str, service_key: str | None = None, db: Sessi
     return [
         {
             "id": user.id, "service_id": service.id, "business_name": profile.business_name or user.full_name,
+            "service_title": service.title,
             "experience": service.experience_years or profile.experience_years,
             "rating": service.average_rating, "hourly_rate": service.hourly_rate,
             "base_price": service.fixed_price, "payment_type": "base" if service.payment_type == "fixed" else "hourly",
@@ -112,8 +114,12 @@ def match_providers(
     max_hourly_rate: Annotated[float | None, Query(gt=0, le=1_000_000)] = None,
     limit: Annotated[int, Query(ge=1, le=25)] = 10,
 ):
-    canonical = normalize_category(category)
-    categories = CATEGORY_MAP.get(canonical, [canonical])
+    canonical = canonical_service_key(category) or normalize_category(category)
+    categories = {canonical, *CATEGORY_MAP.get(canonical, [])}
+    for _, key, label in SERVICES:
+        if key == canonical:
+            categories.update(service_terms(key, label))
+            break
     query = (
         select(Service, ProviderProfile)
         .join(User, User.id == Service.provider_id)
@@ -153,12 +159,7 @@ def get_provider_details(
     db: Session = Depends(get_db)
 ):
 
-    profile = db.query(
-        ProviderProfile
-    ).filter(
-        ProviderProfile.user_id == provider_id,
-        ProviderProfile.is_demo.is_not(True),
-    ).order_by(ProviderProfile.id.desc()).first()
+    profile = provider_profile_for(db, provider_id)
 
     if not profile:
         return {

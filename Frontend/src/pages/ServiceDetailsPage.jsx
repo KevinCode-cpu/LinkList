@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import API from "../api/api";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useAccessToken } from "../lib/session";
 
@@ -52,7 +52,7 @@ const ServiceDetailsPage = () => {
         <div>
 
           <img
-            src="https://via.placeholder.com/500"
+            src={service.profile.profile_image || "/provider-default.png"}
             alt="service"
             className="w-full rounded-2xl"
           />
@@ -73,7 +73,7 @@ const ServiceDetailsPage = () => {
 
             <span className="bg-green-600 text-white px-3 py-1 rounded-lg">
 
-              ⭐ {service.average_rating || 4.5}
+              {service.total_reviews ? `⭐ ${service.average_rating}` : "New"}
 
             </span>
 
@@ -95,19 +95,20 @@ const ServiceDetailsPage = () => {
 
             <p>
 
-              <strong>Category:</strong> {service.service.category}
+              <strong>Category:</strong> {service.category_label || service.service.category}
 
             </p>
 
             <p>
 
-              <strong>Experience:</strong> {service.profile.experience_years} years
+              <strong>Experience:</strong> {service.service.experience_years ?? service.profile.experience_years} years
 
             </p>
 
             <p>
 
-              <strong>Charges:</strong> ₹ {service.profile.hourly_rate}/hour
+              <strong>Charges:</strong> {service.service.payment_type === "fixed"
+                ? `₹${service.service.fixed_price}` : `₹${service.service.hourly_rate}/hour`}
 
             </p>
 
@@ -135,7 +136,7 @@ const ServiceDetailsPage = () => {
 
               <span className="text-green-600 ml-2">
 
-                Available
+                {service.provider.is_available && service.profile.is_available !== false ? "Available" : "Unavailable"}
 
               </span>
 
@@ -150,6 +151,10 @@ const ServiceDetailsPage = () => {
             </p>
 
           </div>
+
+          <Link to={`/provider/${service.provider.id}?service=${service.id}`} className="inline-block mt-6 font-semibold text-blue-600 hover:text-blue-700">
+            View Provider Profile
+          </Link>
 
           <div className="mt-10 w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl text-lg font-semibold text-center">
             <a href={digits ? `tel:${callNumber}` : undefined}>

@@ -110,7 +110,7 @@ const sendCallback = async () => {
   }
 };
 
-const serviceId = location.state?.serviceId;
+const serviceId = Number(new URLSearchParams(location.search).get("service")) || location.state?.serviceId;
 useEffect(() => {
   if (demoProvider) return;
   let active = true;
@@ -221,7 +221,7 @@ demoProvider.is_available==="true"
 
 :
 
-provider.is_available;
+provider.is_available && provider.profile.is_available !== false;
 
 const displayHours=
 
@@ -231,7 +231,7 @@ demoProvider?.working_hours ||
 
 const displayLanguages=
 
-demoProvider?.languages ||
+demoProvider?.languages || provider?.profile?.languages ||
 
 "Hindi, English";
 
@@ -253,15 +253,15 @@ demoProvider?.emergency_service;
 
 const displayPayment=
 
-demoProvider?.payment_type;
+(demoProvider?.payment_type ?? (service.payment_type === "fixed" ? "base" : "hourly"));
 
 const displayBase=
 
-demoProvider?.base_price;
+demoProvider?.base_price ?? service.fixed_price;
 
 const displayHourly=
 
-demoProvider?.hourly_rate;
+demoProvider?.hourly_rate ?? service.hourly_rate;
 
 let portfolio=[];
 
@@ -964,6 +964,7 @@ About Provider
 
 <p className="text-gray-700 leading-8">
 
+{demoProvider ? <>
 <strong>{displayName}</strong> has been providing
 
 professional <strong>{service.title}</strong>
@@ -988,7 +989,13 @@ Every booking is handled professionally
 
 with transparent pricing and timely response.
 
+</> : provider.profile.about || service.description}
+
 </p>
+
+{!demoProvider && provider.profile.about && service.description && (
+  <p className="text-gray-700 leading-8 mt-4">{service.description}</p>
+)}
 
 </div>
 
@@ -1016,7 +1023,7 @@ displayPayment==="base"
 
 <p className="text-gray-500">
 
-Starting Price
+{demoProvider ? "Starting Price" : "Fixed Price"}
 
 </p>
 

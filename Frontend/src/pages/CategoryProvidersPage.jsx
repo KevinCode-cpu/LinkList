@@ -69,6 +69,11 @@ const CategoryProvidersPage = () => {
 
               onClick={() => {
 
+                if (provider.service_id) {
+                  navigate(`/provider/${provider.id}?service=${provider.service_id}`);
+                  return;
+                }
+
                 const token = getAccessToken();
 
                 if (!token) {
@@ -85,7 +90,7 @@ const CategoryProvidersPage = () => {
 
                   `/provider/${provider.id}`,
 
-                  { state: provider.service_id ? { serviceId: provider.service_id } : { demoProvider: provider } }
+                  { state: { demoProvider: provider } }
 
                 );
 
@@ -122,6 +127,7 @@ cursor-pointer
                 <h2 className="mt-4 font-bold text-lg text-center">
                   {provider.business_name}
                 </h2>
+                {provider.service_title && <p className="text-gray-600 text-sm text-center">{provider.service_title}</p>}
 
                 <div className="mt-2 flex items-center gap-2">
 

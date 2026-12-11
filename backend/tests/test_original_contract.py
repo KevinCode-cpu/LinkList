@@ -193,3 +193,65 @@ class OriginalContractTest(unittest.TestCase):
             db.commit()
         self.assertEqual(self.client.put(accept, headers=self.auth(provider)).status_code, 200)
         self.assertEqual(self.client.get("/callbacks/my-requests", headers=customer).json()[0]["phone"], "+12025550107")
+
+    def test_provider_onboarding_and_publishing(self):
+        contact = "+919000000031"
+        provider = self.account("NewProvider", "provider", "")
+        headers = self.auth(provider)
+        self.assertEqual(provider["role"], "provider")
+        self.assertIsNone(self.client.get("/provider-profile/me", headers=headers).json()["profile"])
+        profile = {"business_name": "Cool Air Services", "about": "Air conditioner repairs", "experience_years": 4,
+                   "languages": "Hindi, English", "phone": contact}
+        listing = {"title": "Air conditioning repair", "description": "Inspect and repair home AC units",
+                   "category": "ac-repair", "payment_type": "fixed", "fixed_price": 1200,
+                   "locality": "Lalpur", "district": "Ranchi", "state": "Jharkhand", "pin_code": "834001",
+                   "experience_years": 4}
+        customer = self.auth(self.customer)
+        self.assertEqual(self.client.put("/provider-profile/me", json=profile, headers=customer).status_code, 403)
+        self.assertEqual(self.client.post("/services/create", json=listing, headers=customer).status_code, 403)
+        self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).status_code, 409)
+
+        saved = self.client.put("/provider-profile/me", json=profile, headers=headers)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.headers["Cache-Control"], "private, no-store")
+        self.assertEqual(saved.json()["phone"], contact)
+        self.assertFalse(saved.json()["profile"]["is_verified"])
+        profile["about"] = "Repair and maintain home AC units"
+        updated = self.client.put("/provider-profile/me", json=profile, headers=headers)
+        self.assertEqual(updated.json()["profile"]["id"], saved.json()["profile"]["id"])
+        self.assertEqual(updated.json()["profile"]["about"], profile["about"])
+
+        owned = "/services/provider-dashboard"
+        self.assertEqual(self.client.get(owned).status_code, 401)
+        self.assertEqual(self.client.get(owned, headers=customer).status_code, 403)
+        self.assertEqual(self.client.get(owned, params={"provider_id": self.provider["user_id"]}, headers=headers).status_code, 403)
+        self.assertEqual(self.client.post("/services/create", json={**listing, "category": "missing"}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.post("/services/create", json={**listing, "fixed_price": 0}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.post("/services/create", json={**listing, "hourly_rate": 500}, headers=headers).status_code, 422)
+        created = self.client.post("/services/create", json=listing, headers=headers)
+        self.assertEqual(created.status_code, 200, created.text)
+        service_id = created.json()["id"]
+        self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).json()["id"], service_id)
+        self.assertEqual(self.client.get(owned, headers=headers).json()["total_services"], 1)
+
+        category = self.client.get("/providers/listings/home-daily-life", params={"service_key": "ac-repair"})
+        item, = [row for row in category.json() if row["service_id"] == service_id]
+        self.assertEqual((item["business_name"], item["base_price"]), (profile["business_name"], 1200))
+        self.assertNotIn(contact, category.text)
+        public = self.client.get(f"/public/service/{service_id}")
+        self.assertEqual(public.json()["service"]["provider_id"], provider["user_id"])
+        self.assertEqual(public.json()["service"]["description"], listing["description"])
+        self.assertIsNone(public.json()["profile"]["whatsapp"])
+        self.assertNotIn(contact, public.text)
+
+    def test_google_signup_role_is_only_used_for_new_accounts(self):
+        claims = {"email": "google-role@example.com", "email_verified": True, "name": "Google Provider",
+                  "firebase": {"sign_in_provider": "google.com"}}
+        with patch("app.api.auth.google_app", return_value=object()), patch(
+            "app.api.auth.firebase_auth.verify_id_token", return_value=claims
+        ):
+            created = self.client.post("/auth/google", json={"id_token": "local-fixture", "role": "provider"})
+            signed_in = self.client.post("/auth/google", json={"id_token": "local-fixture"})
+            self.assertEqual(created.status_code, 200, created.text)
+            self.assertEqual(created.json()["role"], "provider")
+            self.assertEqual(signed_in.json()["role"], "provider")
