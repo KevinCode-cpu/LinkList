@@ -1,102 +1,93 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException
+from firebase_admin import auth as firebase_auth
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
-from app.core.dependencies import COOKIE_NAME, clear_session, get_current_user, set_session
-from app.core.firebase import google_auth
-from app.core.rate_limit import check_attempt
-from app.core.security import hash_password, verify_password
+from app.core.firebase import google_app
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
-from app.schemas.auth import GoogleLoginRequest, LoginRequest
+from app.schemas.auth import GoogleLoginRequest, LoginRequest, Token
 from app.schemas.user import UserCreate
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def account(user: User):
-    return {"id": user.id, "name": user.full_name, "role": user.role, "photo": user.profile_image}
+def find_user(db: Session, email: str):
+    return db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()).order_by(User.id).limit(1))
 
 
-@router.post("/register", status_code=201)
-def register(data: UserCreate, request: Request, db: Session = Depends(get_db)):
-    check_attempt(request, db, "register", 12)
-    email = data.email.lower()
-    if db.scalar(select(User.id).where(func.lower(User.email) == email)):
-        raise HTTPException(409, "An account already uses this email")
-    user = User(
-        full_name=data.full_name, email=email, phone=data.phone,
-        password_hash=hash_password(data.password), role=data.role,
-    )
-    db.add(user)
+def login_response(user: User):
+    return {
+        "access_token": create_access_token({"user_id": user.id}),
+        "token_type": "bearer",
+        "role": user.role,
+        "name": user.full_name or "",
+        "user_id": user.id,
+    }
+
+
+@router.post("/register")
+def register(user: UserCreate, db: Session = Depends(get_db)):
+    if user.role not in {"customer", "provider"}:
+        raise HTTPException(422, "Select a customer or provider account")
+    if find_user(db, user.email):
+        raise HTTPException(400, "Email already registered")
+    phone = user.phone.strip() or None
+    if phone and db.scalar(select(User.id).where(User.phone == phone)):
+        raise HTTPException(400, "Phone already registered")
+    db.add(User(
+        full_name=user.full_name.strip(), email=user.email.strip().lower(), phone=phone,
+        password_hash=hash_password(user.password), role=user.role,
+    ))
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(409, "An account already uses this email or phone number")
-    return {"message": "Account created"}
+        raise HTTPException(400, "Email or phone already registered") from exc
+    return {"message": "User registered successfully"}
 
 
-@router.post("/login")
-def login(
-    data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db),
-    previous_token: str | None = Cookie(None, alias=COOKIE_NAME),
-):
-    check_attempt(request, db, "login", 50)
-    user = db.scalar(select(User).where(func.lower(User.email) == data.email.strip().lower()))
+@router.post("/login", response_model=Token)
+def login(data: LoginRequest, db: Session = Depends(get_db)):
+    user = find_user(db, data.email)
     if user is None or not verify_password(data.password, user.password_hash):
-        raise HTTPException(401, "Email or password is incorrect")
-    if user.password_hash.startswith(("$2a$", "$2b$", "$2y$")) and len(data.password.encode()) <= 72:
-        user.password_hash = hash_password(data.password)
-    set_session(db, response, user, previous_token)
-    return account(user)
+        raise HTTPException(400, "Invalid email or password")
+    return login_response(user)
 
 
-@router.post("/google")
-def google_login(
-    data: GoogleLoginRequest, request: Request, response: Response, db: Session = Depends(get_db),
-    previous_token: str | None = Cookie(None, alias=COOKIE_NAME),
-):
-    sdk = google_auth()
-    if sdk is None:
-        raise HTTPException(503, "Google sign-in is currently unavailable")
-    check_attempt(request, db, "google", 50)
-    auth, app = sdk
+@router.post("/google", response_model=Token)
+def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
     try:
-        claims = auth.verify_id_token(data.id_token, app=app)
-    except (ValueError, auth.InvalidIdTokenError, auth.ExpiredIdTokenError):
-        raise HTTPException(401, "Google sign-in could not be verified")
-    email = (claims.get("email") or "").lower()
+        app = google_app()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Google sign-in is temporarily unavailable") from exc
+    if app is None:
+        raise HTTPException(503, "Google sign-in is temporarily unavailable")
+    try:
+        claims = firebase_auth.verify_id_token(data.id_token, app=app)
+    except (ValueError, firebase_auth.InvalidIdTokenError) as exc:
+        raise HTTPException(401, "Google sign-in could not be verified") from exc
+    email = claims.get("email")
     if not email or claims.get("email_verified") is not True:
-        raise HTTPException(401, "A verified Google email address is required")
+        raise HTTPException(401, "A verified Google email is required")
     if claims.get("firebase", {}).get("sign_in_provider") != "google.com":
-        raise HTTPException(401, "Please sign in with Google")
-    user = db.scalar(select(User).where(func.lower(User.email) == email))
+        raise HTTPException(401, "Sign in with a Google account")
+    user = find_user(db, email)
     if user is None:
-        user = User(full_name=claims.get("name") or email, email=email, role=data.role, profile_image=claims.get("picture"))
+        user = User(
+            full_name=claims.get("name") or email, email=email.strip().lower(),
+            password_hash="GOOGLE_LOGIN", role="customer", is_verified=True,
+        )
         db.add(user)
         try:
-            db.flush()
-        except IntegrityError:
+            db.commit()
+        except IntegrityError as exc:
             db.rollback()
-            user = db.scalar(select(User).where(func.lower(User.email) == email))
+            user = find_user(db, email)
             if user is None:
-                raise
+                raise HTTPException(409, "Google sign-in could not be completed") from exc
     if user.password_hash and user.password_hash != "GOOGLE_LOGIN":
         raise HTTPException(409, "This email already has a password. Sign in with that password.")
-    set_session(db, response, user, previous_token)
-    return account(user)
-
-
-@router.get("/session")
-def session(user: User = Depends(get_current_user)):
-    return account(user)
-
-
-@router.post("/logout", status_code=204)
-def logout(
-    response: Response, db: Session = Depends(get_db),
-    token: str | None = Cookie(None, alias=COOKIE_NAME),
-):
-    clear_session(db, response, token)
+    return login_response(user)

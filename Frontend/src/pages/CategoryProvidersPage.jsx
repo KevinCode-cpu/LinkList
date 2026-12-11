@@ -1,53 +1,278 @@
-import React from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { categories } from "../data/categoriesData";
-import { button, CategoryField, Empty, Field, heading, Loading, money, Notice, Page, panel, providerLink, secondary, useResource } from "../components/Marketplace";
+import React, { useEffect, useState } from "react";
+import {
+  useParams,
+  useLocation,
+  useNavigate
+} from "react-router-dom";
+import LoginRequiredModal
+from "../components/LoginRequiredModal";
+import {
+  getDemoProviders
+} from "../api/demoProviders";
 
-export default function CategoryProvidersPage() {
-  const { category = "all" } = useParams();
-  const [parameters] = useSearchParams();
+const CategoryProvidersPage = () => {
+
+  const [showLoginModal,setShowLoginModal]=useState(false);
+  const { category } = useParams();
+
   const navigate = useNavigate();
-  const search = parameters.get("q") || "";
-  const district = parameters.get("district") || "";
-  const page = Math.max(1, Number.parseInt(parameters.get("page"), 10) || 1);
-  const criteria = new URLSearchParams({ q: search, district, offset: String((page - 1) * 24), limit: "25" });
-  const { data, error, loading } = useResource("/providers/category/" + encodeURIComponent(category) + "?" + criteria);
-  function apply(event) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const chosen = fields.get("category");
-    fields.delete("category");
-    navigate("/category/" + chosen + "?" + new URLSearchParams(fields));
-  }
-  function pageLink(number) {
-    return "?" + new URLSearchParams({ q: search, district, page: String(number) });
-  }
-  return <Page title={categories.find((item) => item.id === category)?.name || "Find local services"}
-    description="Compare services and request a callback directly from a provider.">
-    <form onSubmit={apply} key={category + ":" + search + ":" + district}
-      className={panel + " grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]"}>
-      <Field label="Service" name="q" defaultValue={search} placeholder="e.g. Plumber" maxLength={120} />
-      <Field label="District" name="district" defaultValue={district} placeholder="Search districts" maxLength={100} />
-      <CategoryField name="category" defaultValue={category} all />
-      <button className={button} type="submit">Search</button>
-    </form>
-    {loading && <Loading>Finding services…</Loading>}
-    <Notice error={error} />
-    {!loading && data?.length === 0 && <Empty to="/post-job" action="Post a job">No matching services. Try changing your search or post the work you need.</Empty>}
-    {!loading && data?.length > 0 && <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {data.slice(0, 24).map((service) => <article className={panel + " flex flex-col gap-2"} key={service.service_id}>
-        <p className="text-sm font-semibold text-blue-800">{service.business_name}</p>
-        <h2 className={heading}>{service.service_name}</h2>
-        <p className="text-slate-600">{[service.district, service.state].filter(Boolean).join(", ")}</p>
-        <p className="text-sm text-slate-700">{service.total_reviews ? service.rating + " / 5 (" + service.total_reviews + " reviews)" : "No reviews yet"} · {service.experience ?? 0} years of experience</p>
-        <p className="font-semibold text-slate-900">{service.payment_type === "fixed" ? money.format(service.fixed_price) : service.hourly_rate ? money.format(service.hourly_rate) + " / hour" : "Ask for pricing"}</p>
-        <p className={service.is_available ? "text-sm text-green-800" : "text-sm text-slate-600"}>{service.is_available ? "Available for callbacks" : "Callback unavailable"}</p>
-        <Link className={secondary + " mt-2 self-start"} to={providerLink(service.provider_id) + "?service=" + service.service_id}>View provider</Link>
-      </article>)}
-    </div>}
-    {!loading && (page > 1 || data?.length > 24) && <div className="flex gap-3">
-      {page > 1 && <Link to={pageLink(page - 1)} className={secondary}>Previous page</Link>}
-      {data?.length > 24 && <Link to={pageLink(page + 1)} className={secondary}>Next page</Link>}
-    </div>}
-  </Page>;
-}
+ const location = useLocation();
+  const serviceKey =
+    location.state?.serviceKey;
+
+  const [providers, setProviders] =
+    useState([]);
+
+
+
+  useEffect(() => {
+
+    const loadProviders = async () => {
+      console.log("Category:", category);
+      console.log("Service Key:", serviceKey);
+    console.log("Location State:", location.state);
+      try {
+
+        const demo =
+          await getDemoProviders(
+            category,
+            serviceKey
+          );
+
+        console.log(demo);
+
+        setProviders(demo);
+
+      }
+
+      catch (err) {
+
+        console.error(err);
+
+      }
+
+    };
+
+    loadProviders();
+
+  }, [category, serviceKey]);
+
+  return (
+
+    <div className="max-w-7xl mx-auto p-6">
+
+      <h1 className="text-4xl font-bold mb-8 capitalize">
+        {category} Providers
+      </h1>
+
+      {providers.length === 0 ? (
+        <div className="text-center text-gray-500 text-lg">
+          No providers available yet.
+        </div>
+      ) : (
+
+        <div
+          className="
+          grid
+          grid-cols-1
+          sm:grid-cols-2
+          lg:grid-cols-3
+          gap-6
+          "
+        >
+
+         {providers.map((provider) => (
+
+<div
+    key={provider.id}
+
+              onClick={() => {
+
+                const token = localStorage.getItem("access_token");
+
+                if (!token) {
+
+                  setShowLoginModal(true);
+
+                  navigate("/login");
+
+                  return;
+
+                }
+
+                navigate(
+
+                  `/provider/${provider.id}`,
+
+                  {
+
+                    state: {
+
+                      demoProvider: provider
+
+                    }
+
+                  }
+
+                );
+
+              }}
+
+              className="
+bg-white
+rounded-2xl
+shadow-md
+hover:shadow-xl
+transition-all
+duration-300
+p-5
+hover:-translate-y-1
+cursor-pointer
+"
+            >
+
+              <div className="flex flex-col items-center">
+
+                <img
+                  src="/provider-default.png"
+                  alt={provider.business_name}
+                  className="
+                    w-24
+                    h-24
+                    rounded-full
+                    object-cover
+                    border-4
+                    border-blue-100
+                    "
+                />
+
+                <h2 className="mt-4 font-bold text-lg text-center">
+                  {provider.business_name}
+                </h2>
+
+                <div className="mt-2 flex items-center gap-2">
+
+                  <div
+                    className={`
+                      w-3
+                      h-3
+                      rounded-full
+                      ${provider.is_available !== false
+                        ? "bg-green-500"
+                        : "bg-red-500"
+                      }
+                      `}
+                  />
+
+                  <span className="text-sm">
+                    {
+                      provider.is_available !== false
+                        ? "Available"
+                        : "Unavailable"
+                    }
+                  </span>
+
+                </div>
+
+                <div className="mt-2">
+
+                  <p className="text-yellow-600 font-semibold">
+                    ⭐ {provider.rating}
+                  </p>
+
+                  {
+
+                    provider.is_verified && (
+
+                      <p className="text-green-600 text-sm font-medium">
+
+                        ✔ Verified Provider
+
+                      </p>
+
+                    )
+
+                  }
+
+                </div>
+
+                <p className="text-gray-600 text-sm">
+                  {provider.experience || 0} Years Experience
+                </p>
+
+                <p className="font-semibold text-blue-600 mt-2">
+
+                  {
+
+                    provider.payment_type === "base"
+
+                      ?
+
+                      `Starts from ₹${provider.base_price}`
+
+                      :
+
+                      `₹${provider.hourly_rate}/hour`
+
+                  }
+
+                </p>
+
+                <p className="text-gray-600 text-sm mt-2">
+
+                  💼 {provider.jobs_completed} Jobs Completed
+
+                </p>
+
+                <p className="text-gray-600 text-sm">
+
+                  ⚡ {provider.response_rate}% Response Rate
+
+                </p>
+
+                <p className="text-gray-600 text-sm">
+
+                  📍 {provider.district}, {provider.state}
+
+                </p>
+
+                <button
+                  className="
+                    mt-4
+                    bg-blue-600
+                    hover:bg-blue-700
+                    text-white
+                    px-4
+                    py-2
+                    rounded-lg
+                    "
+                >
+                  View Profile
+                </button>
+
+              </div>
+
+            </div>
+
+
+
+          ))}
+
+        </div>
+
+      )}
+     <LoginRequiredModal
+
+isOpen={showLoginModal}
+
+onClose={()=>setShowLoginModal(false)}
+
+onLogin={()=>navigate("/login")}
+
+/>
+    </div>
+
+  );
+};
+
+export default CategoryProvidersPage;

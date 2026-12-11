@@ -1,42 +1,281 @@
-import React from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
-import { categories } from "../data/categoriesData";
+import React, { useState } from 'react';
+import { Helmet } from 'react-helmet';
+import { Search } from 'lucide-react';
+import CategoriesCarousel from '@/components/CategoriesCarousel';
+import ServiceGrid from '@/components/ServiceGrid';
+import { allServices } from '@/data/categoriesData';
+import { useNavigate } from "react-router-dom";
+const HomePage = () => {
 
-export default function HomePage() {
-  const navigate = useNavigate();
-  function search(event) {
-    event.preventDefault();
-    const parameters = new URLSearchParams(new FormData(event.currentTarget));
-    navigate("/category/all?" + parameters);
-  }
-  return <>
-    <section className="bg-blue-900 text-white">
-      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-        <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight sm:text-6xl">Find local professionals</h1>
-        <p className="mt-4 max-w-xl text-lg text-blue-100">Compare nearby services by price, availability and customer reviews. Request a callback when you find the right provider.</p>
-        <form onSubmit={search} className="mt-8 flex max-w-3xl flex-wrap items-center gap-3 rounded-xl bg-white p-3 text-slate-900" role="search">
-          <input aria-label="Service" name="q" placeholder="Service, e.g. plumber" className="min-w-44 flex-1 rounded-lg border-slate-300" maxLength={120} />
-          <input aria-label="District" name="district" placeholder="District or city" className="min-w-40 flex-1 rounded-lg border-slate-300" maxLength={100} />
-          <button className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white"><Search size={17} aria-hidden /> Search</button>
-        </form>
-      </div>
-    </section>
-    <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <h2 className="text-2xl font-bold text-slate-900">Browse categories</h2>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map(({ id, name, description, icon: Icon }) =>
-          <Link to={"/category/" + id} key={id} className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-blue-400">
-            <Icon className="text-blue-700" aria-hidden />
-            <h3 className="mt-3 font-semibold text-slate-900">{name}</h3>
-            <p className="mt-1 text-sm text-slate-600">{description}</p>
-          </Link>
-        )}
-      </div>
-    </section>
-    <section className="mx-auto flex max-w-6xl flex-wrap gap-4 px-4 pb-12 sm:px-6">
-      <Link to="/post-job" className="rounded-lg border border-slate-300 px-4 py-2.5 font-semibold">Post a job</Link>
-      <Link to="/signup?role=provider" className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white">Offer your services</Link>
-    </section>
-  </>;
+  const displayedServices = allServices;
+const navigate = useNavigate();
+
+const [search, setSearch] = useState("");
+
+const filteredServices = allServices.filter((service) =>
+  service.name.toLowerCase().includes(search.toLowerCase())
+);
+
+const handleSearch = () => {
+
+  if (!search.trim()) return;
+
+  const service = allServices.find((item) =>
+    item.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  if (!service) return;
+
+  navigate(`/category/${service.categoryId}`, {
+    state: {
+      serviceKey: service.imageKey
+    }
+  });
+
+};
+  return (
+    <>
+      <Helmet>
+        <title>LinkList - Connect with Verified Service Providers Across India</title>
+        <meta name="description" content="Find trusted professionals for construction, electrician, plumbing, cleaning, beauty, and more services across India." />
+      </Helmet>
+      
+      <div className="bg-white">
+        {/* Hero Section */}
+        {/* Removed pt-20 because MainLayout handles the navbar spacing */}
+       <div className="relative pt-10 pb-24 md:pb-40 bg-blue-900 overflow-hidden">
+  <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+
+    <h1 className="text-2xl sm:text-3xl md:text-6xl font-bold text-white mb-6">
+      LinkList - Service Marketplace
+    </h1>
+
+    <p className="text-base sm:text-lg md:text-2xl text-blue-100 mb-10 max-w-2xl mx-auto">
+      Empowering India with trusted local services.
+    </p>
+
+   <div className="max-w-xl mx-auto relative">
+
+<input
+
+type="text"
+
+value={search}
+
+onChange={(e)=>setSearch(e.target.value)}
+
+onKeyDown={(e)=>{
+
+if(e.key==="Enter"){
+
+handleSearch();
+
 }
+
+}}
+
+placeholder="Search services..."
+
+className="
+
+w-full
+
+pl-5
+
+pr-28
+
+py-4
+
+rounded-full
+
+bg-white
+
+shadow-lg
+
+text-base
+
+"
+
+/>
+
+<button
+
+onClick={handleSearch}
+
+className="
+
+absolute
+
+right-2
+
+top-1/2
+
+-translate-y-1/2
+
+bg-blue-600
+
+hover:bg-blue-700
+
+text-white
+
+px-6
+
+py-2
+
+rounded-full
+
+"
+
+>
+
+Search
+
+</button>
+
+{
+
+search && (
+
+<div
+
+className="
+
+absolute
+
+left-0
+
+right-0
+
+top-full
+
+mt-2
+
+bg-white
+
+rounded-xl
+
+shadow-2xl
+
+z-50
+
+overflow-hidden
+
+"
+
+>
+
+{
+
+filteredServices.length===0
+
+?
+
+(
+
+<div className="p-4 text-gray-500">
+
+No services found
+
+</div>
+
+)
+
+:
+
+(
+
+filteredServices.slice(0,6).map((service)=>(
+
+<div
+
+key={service.id}
+
+onClick={()=>{
+
+navigate(
+
+`/category/${service.categoryId}`,
+
+{
+
+state:{
+
+serviceKey:service.imageKey
+
+}
+
+}
+
+);
+
+setSearch("");
+
+}}
+
+className="
+
+px-5
+
+py-4
+
+cursor-pointer
+
+hover:bg-blue-50
+
+border-b
+
+last:border-0
+
+"
+
+>
+
+<div className="font-semibold">
+
+{service.name}
+
+</div>
+
+<div className="text-sm text-gray-500">
+
+{service.category}
+
+</div>
+
+</div>
+
+))
+
+)
+
+}
+
+</div>
+
+)
+
+}
+
+</div>
+    
+  </div>
+</div>
+
+        <CategoriesCarousel />
+        
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+          <div className="flex flex-col md:flex-row justify-between items-end mb-8 border-b border-gray-100 pb-4">
+            <div>
+              <h2 className="text-3xl font-bold text-gray-900 tracking-tight">All Services</h2>
+              <p className="text-gray-600 mt-2 text-lg">Browse our complete list of verified professionals</p>
+            </div>
+          </div>
+          
+      <ServiceGrid services={displayedServices} />
+        </main>
+      </div>
+    </>
+  );
+};
+
+export default HomePage;

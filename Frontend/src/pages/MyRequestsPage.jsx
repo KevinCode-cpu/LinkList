@@ -1,20 +1,131 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { callbackTime, Empty, heading, Loading, Notice, Page, panel, providerLink, secondary, Status, useResource } from "../components/Marketplace";
+import React, {
+  useEffect,
+  useState
+} from "react";
 
-export default function MyRequestsPage() {
-  const [revision, refresh] = useState(0);
-  const { data, error, loading } = useResource("/callbacks/my-requests", revision);
-  return <Page title="My callback requests" description="Check the status of your requests and find the phone number after a provider accepts."
-    action={<button className={secondary} disabled={loading} onClick={() => refresh((value) => value + 1)}>Refresh requests</button>}>
-    {loading && <Loading />}
-    <Notice error={error} />
-    {data?.length === 0 && <Empty to="/category/all" action="Find services">You haven’t requested a callback yet.</Empty>}
-    {data?.map((request) => <article className={panel + " space-y-3"} key={request.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className={heading}>{request.provider_name}</h2><Status value={request.status} /></div>
-      <p className="text-slate-600">Preferred time: {callbackTime(request.requested_time)}</p>
-      {request.status === "accepted" && request.phone && <a className="font-semibold text-blue-800 underline" href={"tel:" + request.phone}>Call {request.phone}</a>}
-      <p><Link className="font-semibold text-blue-800 underline" to={providerLink(request.provider_id)}>{request.status === "accepted" ? "View services and leave a review" : "View provider"}</Link></p>
-    </article>)}
-  </Page>;
-}
+import {
+  getMyRequests
+} from "../api/callbacks";
+
+const MyRequestsPage = () => {
+
+  const [requests,
+  setRequests] =
+    useState([]);
+
+  useEffect(() => {
+
+    const load =
+      async () => {
+
+        const token =
+          localStorage.getItem(
+            "access_token"
+          );
+
+        const data =
+          await getMyRequests(
+            token
+          );
+
+        setRequests(data);
+
+      };
+
+    load();
+
+  }, []);
+
+  return (
+
+    <div className="max-w-6xl mx-auto p-8">
+
+      <h1
+        className="
+        text-3xl
+        font-bold
+        mb-6
+        "
+      >
+        My Callback Requests
+      </h1>
+
+      {
+
+        requests.map((req) => (
+
+          <div
+
+            key={req.id}
+
+            className="
+            bg-white
+            shadow
+            rounded-xl
+            p-5
+            mb-4
+            "
+          >
+
+            <h3
+              className="
+              font-bold
+              text-lg
+              "
+            >
+              {
+                req.provider_name
+              }
+            </h3>
+
+            <p>
+              Requested:
+              {
+                req.requested_time
+              }
+            </p>
+
+            <p>
+              Status:
+              {
+                req.status
+              }
+            </p>
+
+            {
+
+              req.phone && (
+
+                <div
+                  className="
+                  mt-3
+                  p-3
+                  bg-green-100
+                  rounded-lg
+                  "
+                >
+
+                  Provider Number:
+
+                  <strong>
+                    {req.phone}
+                  </strong>
+
+                </div>
+
+              )
+
+            }
+
+          </div>
+
+        ))
+
+      }
+
+    </div>
+
+  );
+};
+
+export default MyRequestsPage;

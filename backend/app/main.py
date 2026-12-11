@@ -1,87 +1,79 @@
-from contextlib import asynccontextmanager
-from os import getenv
-from pathlib import Path
-from urllib.parse import urlsplit
-
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
-
-from app.api import (
-    applications, auth, callbacks, dashboard, jobs, profile, provider_profiles,
-    providers, public, recently_viewed, reviews, saved_providers, services, users,
-)
-from app.core.database import engine
-from app.core.migrate import prepare_database
-
-
-@asynccontextmanager
-async def lifespan(_app):
-    if getenv("RENDER") and not getenv("DATABASE_URL"):
-        raise RuntimeError("DATABASE_URL is required on Render")
-    prepare_database()
-    yield
-
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.core.database import Base, engine
+from app.api import otp
+from app.models.provider_profile import ProviderProfile
+from app.api import provider_profiles
+from app.api import public
+from app.api import saved_providers
+# import models
+from app.api import applications
+from app.api import reviews
+from app.models.user import User
+from app.models.service import Service
+from app.models.job import Job
+from app.models.job_application import JobApplication
+from app.models.review import Review
+from app.models.availability import Availability
+from app.models.notification import Notification
+from app.models.transaction import Transaction
+from app.api import callbacks
+from app.models.saved_provider import SavedProvider
+from app.api import recently_viewed
+# import routers
+from app.api import auth
+from app.api import users
+from app.api import services
+from app.api import jobs
+from app.api import applications
+from app.api import reviews
+from app.api import otp
+from app.api import auth, users, services, jobs
+from app.api import providers
+from app.models.callback_request import CallbackRequest
+from app.api import dashboard
+from app.api import demo_providers
+from app.api import profile
 
 app = FastAPI(
-    title="LinkList API", lifespan=lifespan,
-    docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
+    title="LinkList API",
+    swagger_ui_parameters={"persistAuthorization": True}
 )
 
-for module in (
-    auth, callbacks, dashboard, jobs, applications, profile, provider_profiles,
-    providers, public, recently_viewed, reviews, saved_providers, services, users,
-):
-    app.include_router(module.router, prefix="/api")
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # later restrict to frontend URL
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-@app.middleware("http")
-async def protect_api(request: Request, call_next):
-    if request.url.path.startswith("/api/"):
-        if request.method not in {"GET", "HEAD", "OPTIONS"}:
-            origin = request.headers.get("origin")
-            allowed_origin = getenv("PUBLIC_ORIGIN")
-            try:
-                accepted = not origin or (
-                    urlsplit(origin).scheme in {"https", "http"}
-                    and (origin == allowed_origin if allowed_origin else urlsplit(origin).netloc == request.url.netloc)
-                )
-            except ValueError:
-                accepted = False
-            if request.headers.get("sec-fetch-site") == "cross-site" or not accepted:
-                return JSONResponse({"detail": "This request must come from LinkList"}, status_code=403)
-        response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-    else:
-        response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["X-Frame-Options"] = "DENY"
-    if getenv("APP_ENV") == "staging":
-        response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    return response
+@app.on_event("startup")
+def startup():
+    Base.metadata.create_all(bind=engine)
 
+app.include_router(applications.router)
+app.include_router(reviews.router)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(services.router)
+app.include_router(jobs.router)
+app.include_router(otp.router)
+app.include_router(provider_profiles.router)
+app.include_router(public.router)
+app.include_router(providers.router)
+app.include_router(callbacks.router)
+app.include_router(
+    dashboard.router
+)
+app.include_router(saved_providers.router)
+app.include_router(recently_viewed.router)
+app.include_router(
+    demo_providers.router
+)
+app.include_router(profile.router)
 
-@app.get("/api/health")
-def health():
-    with engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
-    return {"status": "ok"}
-
-
-web_root = Path(getenv("WEB_DIST", str(Path(__file__).resolve().parents[2] / "Frontend" / "dist"))).resolve()
-if (web_root / "index.html").is_file():
-    if (web_root / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=web_root / "assets"), name="assets")
-
-    @app.get("/{path:path}", include_in_schema=False)
-    def frontend(path: str):
-        if path == "api" or path.startswith("api/"):
-            return JSONResponse({"detail": "Not found"}, status_code=404)
-        requested = (web_root / path).resolve()
-        if requested.is_relative_to(web_root) and requested.is_file():
-            return FileResponse(requested)
-        if Path(path).suffix:
-            return JSONResponse({"detail": "Not found"}, status_code=404)
-        return FileResponse(web_root / "index.html", headers={"Cache-Control": "no-cache"})
+@app.get("/")
+def home():
+    return {"message": "LinkList API running"}

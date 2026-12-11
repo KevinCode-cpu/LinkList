@@ -1,22 +1,22 @@
-export const googleEnabled = Boolean(
-  import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_AUTH_DOMAIN
-    && import.meta.env.VITE_FIREBASE_PROJECT_ID && import.meta.env.VITE_FIREBASE_APP_ID,
-);
+import { initializeApp } from "firebase/app";
 
-export async function getGoogleIdToken() {
-  const [{ getApps, initializeApp }, { getAuth, GoogleAuthProvider, signInWithPopup, signOut }] =
-    await Promise.all([import("@firebase/app"), import("@firebase/auth")]);
-  const app = getApps()[0] ?? initializeApp({
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-    appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  });
-  const auth = getAuth(app);
-  const result = await signInWithPopup(auth, new GoogleAuthProvider());
-  try {
-    return await result.user.getIdToken();
-  } finally {
-    await signOut(auth);
-  }
-}
+import {
+    getAuth,
+    GoogleAuthProvider
+} from "firebase/auth";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDpZ2qjBv-DgMwNtE1WrF71HKTfBuupy7I",
+  authDomain: "linklist-0.firebaseapp.com",
+  projectId: "linklist-0",
+  storageBucket: "linklist-0.firebasestorage.app",
+  messagingSenderId: "909235474183",
+  appId: "1:909235474183:web:a2e2ab5f3eb29caaf53fa2",
+  measurementId: "G-3YWS69X4JD"
+};
+
+const app = initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+
+export const googleProvider = new GoogleAuthProvider();
