@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
-import { registerUser } from "../api/auth";
+import { registerUser, loginWithGoogle } from "../api/auth";
 import { sendOtp } from "../api/otp";
 import { signInWithPopup } from "firebase/auth";
 
@@ -15,12 +15,14 @@ import {
     auth,
     googleProvider
 } from "../firebase";
+import { saveSession } from "../lib/session";
 
 const SignupPage = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [formData, setFormData] = useState({
     name: '',
+    mobile: '',
     email: '',
     password: '',
     confirmPassword: ''
@@ -59,11 +61,12 @@ const SignupPage = () => {
 
  const handleSignup = async (e) => {
   e.preventDefault();
+  if (!validateForm()) return;
 
   const data = {
-    full_name: formData.full_name,
+    full_name: formData.name.trim(),
     email: formData.email,
-    phone: formData.phone,
+    phone: formData.mobile,
     password: formData.password,
     role: "customer"
   };
@@ -73,7 +76,7 @@ const SignupPage = () => {
 
     alert("Signup successful");
 
-    navigate("/login");
+    navigate("/login", { replace: true });
 
   } catch (error) {
     alert("Signup failed");
@@ -81,81 +84,21 @@ const SignupPage = () => {
 };
 
 const handleSendOtp = async () => {
-
-  const res = await sendOtp(formData.phone);
-
-  alert("OTP sent: " + res.otp);
-
+  try {
+    const result = await sendOtp(formData.mobile);
+    alert(result.message);
+  } catch (error) {
+    alert(error.response?.data?.detail || "Unable to send OTP.");
+  }
 };
 const handleGoogleSignup = async () => {
-
-    try {
-
-        const result = await signInWithPopup(
-            auth,
-            googleProvider
-        );
-
-        const idToken =
-            await result.user.getIdToken();
-
-        const response = await fetch(
-            "https://linklist-s1ut.onrender.com/auth/google",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    id_token: idToken
-                })
-            }
-        );
-
-        const data = await response.json();
-
-        localStorage.setItem(
-            "access_token",
-            data.access_token
-        );
-
-        localStorage.setItem(
-            "user_id",
-            data.user_id
-        );
-
-        localStorage.setItem(
-            "user_name",
-            data.name
-        );
-
-        localStorage.setItem(
-            "role",
-            data.role
-        );
-
-        localStorage.setItem(
-            "user_photo",
-            result.user.photoURL || ""
-        );
-
-        localStorage.setItem(
-            "user_email",
-            result.user.email || ""
-        );
-
-        navigate("/account");
-
-    }
-
-    catch (err) {
-
-        console.error(err);
-
-        alert("Google Sign Up failed.");
-
-    }
-
+  try {
+    const { user } = await signInWithPopup(auth, googleProvider);
+    const session = await loginWithGoogle(await user.getIdToken());
+    saveSession(session, user);
+  } catch (error) {
+    alert(error.response?.data?.detail || "Google Sign Up failed.");
+  }
 };
   return (
     <>

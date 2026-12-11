@@ -1,3 +1,4 @@
+import { getAccessToken } from "../lib/session";
 import React, { useEffect, useState } from "react";
 import {
   useParams,
@@ -88,7 +89,7 @@ const CategoryProvidersPage = () => {
 
               onClick={() => {
 
-                const token = localStorage.getItem("access_token");
+                const token = getAccessToken();
 
                 if (!token) {
 

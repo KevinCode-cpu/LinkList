@@ -1,3 +1,4 @@
+import { getAccessToken } from "../lib/session";
 import React, { useEffect, useState } from "react";
 import {
   useParams,
@@ -67,7 +68,7 @@ const navigate = useNavigate();
 
 useEffect(() => {
 
-    const token = localStorage.getItem("access_token");
+    const token = getAccessToken();
 
     if (!token) {
 
@@ -93,7 +94,7 @@ const [requestedTime,setRequestedTime]=useState("Now");
 
 useEffect(()=>{
 
-const token=localStorage.getItem("access_token");
+const token=getAccessToken();
 
 if(token){
 
@@ -127,7 +128,7 @@ return <LoadingSkeleton />;
 
 const displayProvider = demoProvider || provider;
 const isLoggedIn =
-!!localStorage.getItem("access_token");
+!!getAccessToken();
 
 const service =
 
@@ -667,7 +668,7 @@ return;
 
 const token=
 
-localStorage.getItem("access_token");
+getAccessToken();
 
 await saveProvider(
 
@@ -1565,7 +1566,7 @@ onClick={async()=>{
 
 const token=
 
-localStorage.getItem("access_token");
+getAccessToken();
 
 if(demoProvider){
 

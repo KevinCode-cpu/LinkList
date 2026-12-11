@@ -1,5 +1,10 @@
-from fastapi import FastAPI
+from pathlib import Path
+import re
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.core.database import DATABASE_SCHEMA, engine
 from app.core.migrate import prepare_database
@@ -76,8 +81,26 @@ app.include_router(
 )
 app.include_router(profile.router)
 
+frontend_dist = Path(__file__).resolve().parents[2] / "Frontend" / "dist"
+frontend_index = frontend_dist / "index.html"
+frontend_pages = {
+    "account", "login", "signup", "provider-dashboard", "post-job", "profile",
+    "my-requests", "saved-providers", "customer-dashboard", "home-daily-life",
+    "event-occasion", "transport-logistics", "construction-labour", "rental-resources",
+    "commercial-business", "rural-semi-urban", "personal-care", "utility-government",
+}
+frontend_detail_page = re.compile(r"(?:category|provider|service)/[^/]+")
+
+
+def frontend_page():
+    return FileResponse(frontend_index, headers={"Cache-Control": "no-cache", "Vary": "Accept"})
+
+
 @app.get("/")
-def home():
+def home(request: Request, response: Response):
+    if frontend_index.is_file() and "text/html" in request.headers.get("accept", ""):
+        return frontend_page()
+    response.headers["Vary"] = "Accept"
     return {"message": "LinkList API running"}
 
 
@@ -86,3 +109,20 @@ def readiness():
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
     return {"status": "ok", "storage": "supabase" if DATABASE_SCHEMA else engine.dialect.name}
+
+
+if frontend_index.is_file():
+    app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="frontend-assets")
+
+    @app.get("/provider-default.png", include_in_schema=False)
+    def default_provider_image():
+        return FileResponse(frontend_dist / "provider-default.png")
+
+    @app.get("/{page:path}", include_in_schema=False)
+    def serve_frontend_page(page: str, request: Request):
+        path = page.rstrip("/")
+        if "text/html" in request.headers.get("accept", "") and (
+            path in frontend_pages or frontend_detail_page.fullmatch(path)
+        ):
+            return frontend_page()
+        raise HTTPException(status_code=404)

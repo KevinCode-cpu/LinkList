@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import LinkListLogo from '@/assets/logo.png';
 import ProfileMenu from "./ProfileMenu";
+import { useAccessToken } from "../lib/session";
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
- const isLoggedIn = !!localStorage.getItem("access_token");
+ const isLoggedIn = Boolean(useAccessToken());
   
 
   useEffect(() => {

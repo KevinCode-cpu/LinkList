@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearSession, getAccessToken } from "../lib/session";
 
 const API = axios.create({
 
@@ -10,7 +11,7 @@ API.interceptors.request.use(
 
     (config) => {
 
-        const token = localStorage.getItem("access_token");
+        const token = getAccessToken();
 
         if (token) {
 
@@ -25,5 +26,14 @@ API.interceptors.request.use(
     (error) => Promise.reject(error)
 
 );
+
+API.interceptors.response.use(undefined, (error) => {
+    const token = getAccessToken();
+    const sent = error.config?.headers?.get?.("Authorization");
+    if (error.response?.status === 401 && token && sent === `Bearer ${token}`) {
+        clearSession();
+    }
+    return Promise.reject(error);
+});
 
 export default API;

@@ -14,7 +14,7 @@ import RentalAndResourcesPage from './pages/RentalAndResourcesPage';
 import CommercialAndBusinessPage from './pages/CommercialAndBusinessPage';
 import RuralAndSemiUrbanPage from './pages/RuralAndSemiUrbanPage';
 import PersonalAndCarePage from './pages/PersonalAndCarePage';
-import ProtectedRoute from './components/ProtectedRoute';
+import ProtectedRoute, { GuestRoute } from './components/ProtectedRoute';
 import UtilityAndGovernmentPage from './pages/UtilityAndGovernmentPage';
 import { Toaster } from './components/ui/toaster';
 import ProfilePage from './pages/ProfilePage';
@@ -36,20 +36,20 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route
 path="/account"
-element={<AccountPage />}
+element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
 />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+          <Route path="/signup" element={<GuestRoute><SignupPage /></GuestRoute>} />
 
 <Route
     path="/provider-dashboard"
-    element={<ProviderDashboardPage />}
+    element={<ProtectedRoute><ProviderDashboardPage /></ProtectedRoute>}
 />
           <Route
             path="/post-job"
             element={<PostJobPage />}
           />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
           {/* Category Routes */}
           <Route
@@ -81,7 +81,7 @@ element={<AccountPage />}
 <Route
   path="/saved-providers"
   element={
-    <SavedProvidersPage />
+    <ProtectedRoute><SavedProvidersPage /></ProtectedRoute>
   }
 />
 
@@ -97,11 +97,7 @@ element={<AccountPage />}
           <Route path="/utility-government" element={<UtilityAndGovernmentPage />} />
          <Route
   path="/category/:category"
-  element={
-    <ProtectedRoute>
-      <CategoryProvidersPage />
-    </ProtectedRoute>
-  }
+  element={<CategoryProvidersPage />}
 />
           <Route
             path="/service/:id"

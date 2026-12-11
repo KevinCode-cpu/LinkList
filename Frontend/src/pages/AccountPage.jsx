@@ -3,6 +3,7 @@ useEffect,
 useState
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { clearSession } from "../lib/session";
 import { getProfile } from "../api/profile";
 import {
 getCustomerDashboard
@@ -32,11 +33,9 @@ const AccountPage = () => {
 
     const handleLogout = () => {
 
-        localStorage.clear();
+        clearSession();
 
-        navigate("/");
-
-        window.location.reload();
+        window.location.replace("/");
 
     };
 

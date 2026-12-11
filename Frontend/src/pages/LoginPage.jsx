@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LogIn, Mail, Lock, Briefcase, Phone, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { Eye, EyeOff } from 'lucide-react';
-import { loginUser } from "../api/auth";
+import { loginUser, loginWithGoogle } from "../api/auth";
 import { sendOtp, verifyOtp } from "../api/otp";
 
 import {
@@ -28,11 +28,11 @@ googleProvider
 }
 
 from "../firebase";
+import { saveSession } from "../lib/session";
 
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
-  const navigate = useNavigate();
   const { toast } = useToast();
   
   // New state to toggle between 'email' and 'mobile'
@@ -81,202 +81,33 @@ const LoginPage = () => {
   };
 
   const handleLogin = async () => {
-
-  const data = {
-    email: formData.email,
-    password: formData.password
+    try {
+      const session = await loginUser({ email: formData.email, password: formData.password });
+      saveSession(session);
+    } catch {
+      alert("Invalid credentials");
+    }
   };
 
-  try {
-
-    const res = await loginUser(data);
-
-localStorage.setItem(
-"access_token",
-res.access_token
-);
-
-localStorage.setItem(
-"user_id",
-res.user_id
-);
-
-localStorage.setItem(
-"user_role",
-res.role
-);
-
-localStorage.setItem(
-"user_name",
-res.name
-);
-
-alert("Login successful");
-
-if(res.role==="provider"){
-
-navigate("/provider-dashboard");
-
-}
-
-else{
-
-navigate("/account");
-
-}
-
-  } catch (error) {
-
-    alert("Invalid credentials");
-
-  }
-
-};
-
-const handleOtpLogin = async () => {
-
-  try {
-
-    const res = await verifyOtp(
-      formData.mobile,
-      formData.otp
-    );
-
-    localStorage.setItem(
-"access_token",
-res.access_token
-);
-
-localStorage.setItem(
-"user_id",
-res.user_id
-);
-
-localStorage.setItem(
-"user_role",
-res.role
-);
-
-localStorage.setItem(
-"user_name",
-res.name
-);
-
-alert("Login successful");
-
-if(res.role==="provider"){
-
-navigate(
-"/provider/dashboard"
-);
-
-}
-
-else{
-
-navigate(
-"/customer/dashboard"
-);
-}
-
-  } catch (err) {
-
-    alert("Invalid OTP");
-
-  }
-};
-
-const handleGoogleLogin = async () => {
-
+  const handleOtpLogin = async () => {
     try {
-
-        const result = await signInWithPopup(
-
-            auth,
-
-            googleProvider
-
-        );
-       localStorage.setItem(
-    "user_photo",
-    result.user.photoURL || ""
-);
-
-localStorage.setItem(
-    "user_name",
-    result.user.displayName || ""
-);
-        const idToken = await result.user.getIdToken();
-
-        const response = await fetch(
-
-            "https://linklist-s1ut.onrender.com/auth/google",
-
-            {
-
-                method: "POST",
-
-                headers: {
-
-                    "Content-Type": "application/json"
-
-                },
-
-                body: JSON.stringify({
-
-                    id_token: idToken
-
-                })
-
-            }
-
-        );
-
-        const data = await response.json();
-
-        localStorage.setItem(
-
-            "access_token",
-
-            data.access_token
-
-        );
-
-        localStorage.setItem(
-
-            "user_name",
-
-            data.name
-
-        );
-
-        localStorage.setItem(
-
-            "user_id",
-
-            data.user_id
-
-        );
-
-        localStorage.setItem(
-
-            "role",
-
-            data.role
-
-        );
-
-        navigate("/account");
-
+      const session = await verifyOtp(formData.mobile, formData.otp);
+      saveSession(session);
+    } catch (error) {
+      alert(error.response?.data?.detail || "Invalid OTP");
     }
+  };
 
-    catch (err) {
-
-        console.error(err);
-
+  const handleGoogleLogin = async () => {
+    try {
+      const { user } = await signInWithPopup(auth, googleProvider);
+      const session = await loginWithGoogle(await user.getIdToken());
+      saveSession(session, user);
+    } catch (error) {
+      alert(error.response?.data?.detail || "Google sign-in failed.");
     }
+  };
 
-};
   return (
     <>
       <Helmet>
