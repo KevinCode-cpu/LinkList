@@ -15,6 +15,11 @@ class PostingForm(JobPost):
     availability: list[Day] = Field(default_factory=list, max_length=7)
     languages: list[Language] = Field(default_factory=list, max_length=6)
     experience_years: int | None = Field(default=None, ge=0, le=80)
+    service_radius_km: int | None = Field(default=None, ge=1, le=500)
+    workday_start: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    workday_end: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    response_time_minutes: int | None = Field(default=None, ge=1, le=10080)
+    emergency_service: bool | None = None
     minimum_booking: Literal["1", "2", "half"] | None = None
     identity_type: Identity | None = None
     identity_suffix: str = Field(default="", pattern=r"^[A-Za-z0-9]{0,4}$")
@@ -26,4 +31,6 @@ class PostingForm(JobPost):
         self.languages = list(dict.fromkeys(self.languages))
         if self.payment_type == "fixed":
             self.minimum_booking = None
+        if bool(self.workday_start) != bool(self.workday_end):
+            raise ValueError("Enter both the start and end time for working hours.")
         return self

@@ -2,6 +2,7 @@ import React, {
   useEffect,
   useState
 } from "react";
+import { Link } from "react-router-dom";
 
 import {
     getProfile
@@ -12,7 +13,7 @@ import {
 } from "../api/callbacks";
 
 import {
-  getSavedProviders
+  getSavedProviders, savedProviderPath
 } from "../api/savedProviders";
 
 const CustomerDashboard = () => {
@@ -94,14 +95,7 @@ async () => {
   try {
 
     const saved =
-      await getSavedProviders(
-        token
-      );
-
-    console.log(
-      "SAVED:",
-      saved
-    );
+      await getSavedProviders();
 
     setSavedProviders(
       saved || []
@@ -470,7 +464,7 @@ async () => {
                   <div
 
                     key={
-                      provider.provider_id
+                      provider.saved_id
                     }
 
                     className="
@@ -499,12 +493,7 @@ async () => {
                       Years
                     </p>
 
-                    <p>
-                      WhatsApp:
-                      {
-                        provider.whatsapp
-                      }
-                    </p>
+                    <Link className="text-blue-600" to={savedProviderPath(provider.provider_id, provider.kind)}>View Provider</Link>
 
                   </div>
                 ))

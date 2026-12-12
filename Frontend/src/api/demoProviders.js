@@ -1,22 +1,9 @@
 import API from "./api";
 
-export const getDemoProviders = async (
-    category,
-    serviceKey = null
-) => {
+export async function getDemoProviders(category, serviceKey, signal) {
+  return (await API.get(`/demo-providers/${category}`, { params: { service_key: serviceKey }, signal })).data;
+}
 
-    let url =
-        `/demo-providers/${category}`;
-
-    if (serviceKey) {
-
-        url +=
-        `?service_key=${serviceKey}`;
-
-    }
-
-    const res =
-        await API.get(url);
-
-    return res.data;
-};
+export async function getExampleProvider(id, signal) {
+  return (await API.get(`/demo-providers/detail/${id}`, { signal })).data;
+}

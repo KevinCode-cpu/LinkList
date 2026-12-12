@@ -15,6 +15,9 @@ def prepare_database():
         verification_columns = {column["name"] for column in inspect(connection).get_columns("provider_verifications")}
         if "content_type" not in verification_columns:
             connection.execute(text("ALTER TABLE provider_verifications ADD COLUMN content_type VARCHAR(40)"))
+        saved_columns = {column["name"] for column in inspect(connection).get_columns("saved_providers")}
+        if "example_provider_id" not in saved_columns:
+            connection.execute(text("ALTER TABLE saved_providers ADD COLUMN example_provider_id INTEGER REFERENCES demo_providers(id)"))
         existing = {column["name"] for column in inspect(connection).get_columns("users")}
         for name in ("address", "locality", "district", "state", "pin_code"):
             if name not in existing:

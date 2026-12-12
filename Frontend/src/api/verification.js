@@ -1,5 +1,6 @@
 import API from "./api";
-import { downloadAttachment } from "../lib/downloadAttachment";
+
+export const verificationPreviewChannel = "linklist:verification-preview";
 
 export async function getVerification(signal) {
   return (await API.get("/verification/me", { signal })).data;
@@ -15,16 +16,20 @@ export async function getReviewQueue(status, signal) {
   return (await API.get("/admin/verifications", { signal, params: { status } })).data;
 }
 
-export async function downloadVerification(row) {
-  downloadAttachment(await API.get(`/admin/verifications/${row.provider_id}/document`, {
-    params: { revision: row.revision }, responseType: "blob",
-  }));
+export function verificationPreviewPath(row, file) {
+  const params = new URLSearchParams({ provider: row.provider_id, revision: row.revision });
+  if (file) {
+    params.set("posting", file.posting_id);
+    params.set("kind", file.kind);
+  }
+  return `/admin-document?${params}`;
 }
 
-export async function downloadSupportingFile(row, file) {
-  downloadAttachment(await API.get(`/admin/verifications/${row.provider_id}/supporting/${file.posting_id}/${file.kind}`, {
-    params: { revision: row.revision }, responseType: "blob",
-  }));
+export function getVerificationFile({ provider, revision, posting, kind }, signal) {
+  const path = kind ? `supporting/${posting}/${kind}` : "document";
+  return API.get(`/admin/verifications/${provider}/${path}`, {
+    params: { revision }, responseType: "arraybuffer", signal,
+  });
 }
 
 export async function decideVerification(row, status, reason) {

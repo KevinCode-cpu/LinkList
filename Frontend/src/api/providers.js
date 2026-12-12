@@ -1,8 +1,8 @@
 import API from "./api";
 
-export const getProviderListings = async (category, serviceKey) => {
+export const getProviderListings = async (category, serviceKey, signal) => {
   const { data } = await API.get(`/providers/listings/${encodeURIComponent(category)}`, {
-    params: { service_key: serviceKey }
+    params: { service_key: serviceKey }, signal,
   });
   return data;
 };

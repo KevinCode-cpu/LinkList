@@ -3,7 +3,7 @@ import API from "../api/api";
 import { Link, useParams } from "react-router-dom";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useAccessToken } from "../lib/session";
-import { minimumBooking } from "../components/PostingDetails";
+import { minimumBooking, workingHours } from "../components/PostingDetails";
 
 const ServiceDetailsPage = () => {
 
@@ -119,15 +119,7 @@ const ServiceDetailsPage = () => {
 
               {" "}
 
-              {service.profile.locality},
-
-              {" "}
-
-              {service.profile.district},
-
-              {" "}
-
-              {service.profile.state}
+              {[service.service.locality, service.service.district, service.service.state].filter(Boolean).join(", ")}
 
             </p>
 
@@ -151,6 +143,10 @@ const ServiceDetailsPage = () => {
 
             </p>
             {service.details?.languages?.length > 0 && <p><strong>Languages:</strong> {service.details.languages.join(", ")}</p>}
+            {workingHours(service.details) && <p><strong>Working Hours:</strong> {workingHours(service.details)}</p>}
+            {service.details?.service_radius_km && <p><strong>Service Radius:</strong> {service.details.service_radius_km} km</p>}
+            {service.details?.response_time_minutes && <p><strong>Typical Response Time:</strong> {service.details.response_time_minutes} minutes</p>}
+            {service.details?.emergency_service != null && <p><strong>Emergency Service:</strong> {service.details.emergency_service ? "Available" : "Unavailable"}</p>}
             {service.details?.minimum_booking && <p><strong>Minimum Booking:</strong> {minimumBooking(service.details.minimum_booking)}</p>}
 
           </div>

@@ -22,7 +22,9 @@ import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { createCallbackRequest } from "../api/callbacks";
 import { getProvider } from "../api/providers";
 import { getReviews } from "../api/reviews";
-import { saveProvider } from "../api/savedProviders";
+import { isProviderSaved, removeSavedProvider, saveProvider } from "../api/savedProviders";
+import { getExampleProvider } from "../api/demoProviders";
+import { minimumBooking, workingHours } from "../components/PostingDetails";
 import { addRecentlyViewed } from "../api/recentlyViewed";
 
 /* ---------- Portfolio Images ---------- */
@@ -47,9 +49,6 @@ import Painter1 from "../assets/portfolio/Painter1.png";
 import Painter2 from "../assets/portfolio/Painter2.png";
 import Painter3 from "../assets/portfolio/Painter3.png";
 
-import Beauty1 from "../assets/portfolio/Beauty1.png";
-import Beauty2 from "../assets/portfolio/Beauty2.png";
-import Beauty3 from "../assets/portfolio/Beauty3.png";
 
 import Appliance1 from "../assets/portfolio/Appliance1.png";
 import Appliance2 from "../assets/portfolio/Appliance2.png";
@@ -59,33 +58,58 @@ import AC1 from "../assets/portfolio/AC_repair1.png";
 import AC2 from "../assets/portfolio/AC_repair2.png";
 import AC3 from "../assets/portfolio/AC_repair3.png";
 
-import Event1 from "../assets/portfolio/Event1.png";
-import Event2 from "../assets/portfolio/Event2.png";
-import Event3 from "../assets/portfolio/Event3.png";
 
-const ProviderDetailPage = () => {
+const examplePortfolios = {
+  electrician: [Electrician1, Electrician2, Electrician3],
+  plumber: [Plumber1, Plumber2, Plumber3],
+  house_cleaning: [Cleaning1, Cleaning2, Cleaning3],
+  carpenter: [Carpenter1, Carpenter2, Carpenter3],
+  painter: [Painter1, Painter2, Painter3],
+  washing_machine: [Appliance1, Appliance2, Appliance3],
+  ac_repair: [AC1, AC2, AC3],
+};
 
+const ProviderDetailPage = ({ example = false }) => {
 const navigate = useNavigate();
+const { id } = useParams();
+const location = useLocation();
+const [result, setResult] = useState(null);
+const [bookmark, setBookmark] = useState(null);
+const [saving, setSaving] = useState(false);
+const [saveError, setSaveError] = useState("");
+const kind = example ? "example" : "provider";
+const current = result?.id === id && result.kind === kind;
+const demoProvider = example && current ? result.data : null;
+const provider = !example && current ? result.data : null;
+const bookmarkLoaded = bookmark?.id === id && bookmark.kind === kind;
+const saved = bookmarkLoaded && bookmark.saved;
 
 useEffect(() => {
-
-    const token = getAccessToken();
-
-    if (!token) {
-
-        navigate("/login");
-
+  const controller = new AbortController();
+  setSaveError("");
+  isProviderSaved(id, kind, controller.signal).then(data => {
+    if (!controller.signal.aborted) setBookmark({ id, kind, saved: data.saved });
+  }).catch(() => {
+    if (!controller.signal.aborted) {
+      setBookmark({ id, kind, saved: false });
+      setSaveError("Could not check whether this provider is saved.");
     }
+  });
+  return () => controller.abort();
+}, [id, kind]);
 
-}, [navigate]);  
-
-const { id } = useParams();
-
-const location = useLocation();
-
-const demoProvider = location.state?.demoProvider;
-
-const [provider,setProvider]=useState(null);
+async function toggleSave() {
+  setSaving(true);
+  setSaveError("");
+  try {
+    const data = await (saved ? removeSavedProvider(id, kind) : saveProvider(id, kind));
+    setBookmark({ id, kind, saved: data.saved });
+  } catch {
+    setSaveError("Could not update your saved providers. Try again.");
+  } finally {
+    setSaving(false);
+  }
+}
 
 const [reviews,setReviews]=useState([]);
 
@@ -96,7 +120,7 @@ const [sendingCallback, setSendingCallback] = useState(false);
 
 const sendCallback = async () => {
   if (demoProvider) {
-    alert("Callback requests are unavailable for demo providers.");
+    alert("Callbacks are unavailable for this listing.");
     return;
   }
   setSendingCallback(true);
@@ -113,34 +137,30 @@ const sendCallback = async () => {
 
 const serviceId = Number(new URLSearchParams(location.search).get("service")) || location.state?.serviceId;
 useEffect(() => {
-  if (demoProvider) return;
-  let active = true;
-  setProvider(null);
+  const controller = new AbortController();
   setReviews([]);
-  getProvider(id).then(async data => {
-    if (!active) return;
-    setProvider(data);
-    if (!data.profile) return;
+  const load = example ? getExampleProvider(id, controller.signal) : getProvider(id);
+  load.then(async data => {
+    if (controller.signal.aborted) return;
+    setResult({ id, kind, data });
+    if (example || !data.profile) return;
     const token = getAccessToken();
     if (token) addRecentlyViewed(id, token).catch(() => {});
     const service = data.services.find(item => item.id === serviceId) || data.services[0];
     if (service) {
       const reviews = await getReviews(service.id);
-      if (active) setReviews(reviews);
+      if (!controller.signal.aborted) setReviews(reviews);
     }
   }).catch(() => {
-    if (active) setProvider(current => current || { profile: null });
+    if (!controller.signal.aborted) setResult(previous =>
+      previous?.id === id && previous.kind === kind ? previous : { id, kind, data: null });
   });
-  return () => { active = false; };
-}, [id, serviceId, demoProvider]);
+  return () => controller.abort();
+}, [id, serviceId, kind, example]);
 
-if(!demoProvider && !provider){
+if (!current) return <LoadingSkeleton />;
 
-return <LoadingSkeleton />;
-
-}
-
-if (!demoProvider && !provider.profile) {
+if (!demoProvider && !provider?.profile) {
   return <div className="p-10 text-center">Provider not found</div>;
 }
 
@@ -224,33 +244,20 @@ demoProvider.is_available==="true"
 
 provider.is_available && provider.profile.is_available !== false;
 
-const displayHours=
+const displayHours = [
+  service.details?.availability?.join(", "),
+  workingHours(service.details),
+].filter(Boolean).join(" · ") || demoProvider?.working_hours || "Confirm with provider";
 
-service.details?.availability?.join(", ") || demoProvider?.working_hours ||
+const displayLanguages = service.details?.languages?.join(", ") || demoProvider?.languages
+  || provider?.profile?.languages || "Confirm with provider";
 
-"Confirm with provider";
-
-const displayLanguages=
-
-service.details?.languages?.join(", ") || demoProvider?.languages || provider?.profile?.languages ||
-
-"Hindi, English";
-
-const displayMember=
-
-demoProvider?.member_since ||
-
-2024;
-
-const displayRadius=
-
-demoProvider?.service_radius ||
-
-15;
-
-const displayEmergency=
-
-demoProvider?.emergency_service;
+const displayMember = demoProvider?.member_since ?? "—";
+const radius = service.details?.service_radius_km ?? demoProvider?.service_radius;
+const displayRadius = radius == null ? "Confirm with provider" : `${radius} km`;
+const displayEmergency = service.details?.emergency_service ?? demoProvider?.emergency_service;
+const displayResponseTime = service.details?.response_time_minutes
+  ? `${service.details.response_time_minutes} minutes` : demoProvider?.response_time;
 
 const displayPayment=
 
@@ -264,45 +271,7 @@ const displayHourly=
 
 demoProvider?.hourly_rate ?? service.hourly_rate;
 
-let portfolio=[];
-
-const title=(service.title || "").toLowerCase();
-
-if(title.includes("electric"))
-
-portfolio=[Electrician1,Electrician2,Electrician3];
-
-else if(title.includes("plumb"))
-
-portfolio=[Plumber1,Plumber2,Plumber3];
-
-else if(title.includes("clean"))
-
-portfolio=[Cleaning1,Cleaning2,Cleaning3];
-
-else if(title.includes("carpenter"))
-
-portfolio=[Carpenter1,Carpenter2,Carpenter3];
-
-else if(title.includes("paint"))
-
-portfolio=[Painter1,Painter2,Painter3];
-
-else if(title.includes("beaut"))
-
-portfolio=[Beauty1,Beauty2,Beauty3];
-
-else if(title.includes("ac") || title.includes("air"))
-
-portfolio=[AC1,AC2,AC3];
-
-else if(title.includes("appliance"))
-
-portfolio=[Appliance1,Appliance2,Appliance3];
-
-else
-
-portfolio=[];
+const portfolio = examplePortfolios[demoProvider?.service_key?.replaceAll("-", "_")] || [];
 
 return(
 
@@ -310,6 +279,7 @@ return(
 
    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
+{saveError && <p role="alert" className="mb-3 text-red-600">{saveError}</p>}
 {/* ====================================================== */}
 {/* HERO SECTION                                            */}
 {/* ====================================================== */}
@@ -629,7 +599,7 @@ hover:-translate-y-1
 
 >
 
-{demoProvider ? "Callbacks unavailable for demos" : "📞 Request Callback"}
+{demoProvider ? "Callbacks unavailable" : "📞 Request Callback"}
 
 </button>
 
@@ -670,16 +640,10 @@ duration-300
 isLoggedIn ? (
 <button
 
-disabled={Boolean(demoProvider)}
-
-onClick={async () => {
-  try {
-    await saveProvider(provider.profile.user_id, getAccessToken());
-    alert("Provider saved");
-  } catch {
-    alert("Unable to save this provider.");
-  }
-}}
+type="button"
+disabled={saving || !bookmarkLoaded}
+aria-pressed={Boolean(saved)}
+onClick={toggleSave}
 
 className="
 flex
@@ -699,7 +663,7 @@ transition
 
 <Heart size={20}/>
 
-{demoProvider ? "Demo Listing" : "Save Provider"}
+{saved ? "Saved" : "Save Provider"}
 
 </button>
 ) : (
@@ -886,7 +850,7 @@ Service Radius
 
 <h2 className="text-2xl font-bold">
 
-{displayRadius} km
+{displayRadius}
 
 </h2>
 
@@ -1095,7 +1059,7 @@ Service Radius
 
 <span>
 
-{displayRadius} km
+{displayRadius}
 
 </span>
 
@@ -1111,23 +1075,17 @@ Emergency Service
 
 <span>
 
-{
-
-displayEmergency
-
-?
-
-"✅ Available"
-
-:
-
-"❌ No"
-
-}
-
+{displayEmergency == null ? "Confirm with provider" : displayEmergency ? "Available" : "Unavailable"}
 </span>
 
 </div>
+{displayResponseTime && <div className="flex justify-between gap-2">
+  <span>Typical Response Time</span><span>{displayResponseTime}</span>
+</div>}
+{service.details?.minimum_booking && <div className="flex justify-between gap-2">
+  <span>Minimum Booking</span><span>{minimumBooking(service.details.minimum_booking)}</span>
+</div>}
+
 
 </div>
 
@@ -1154,14 +1112,11 @@ displayEmergency
         </h2>
 
         <p className="text-gray-500 mt-1">
-          Some recent projects completed by this provider
+          {demoProvider ? "Examples of work for this service" : "Work shared by this provider"}
         </p>
 
       </div>
 
-      <span className="text-sm bg-blue-100 text-blue-700 px-4 py-2 rounded-full">
-        Verified Images
-      </span>
 
     </div>
 
@@ -1201,7 +1156,7 @@ displayEmergency
 
               src={image}
 
-              alt="Portfolio"
+              alt={`${service.title} work example ${index + 1}`}
 
               className="
               w-full

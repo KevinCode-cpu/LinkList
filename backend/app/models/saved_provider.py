@@ -25,3 +25,5 @@ class SavedProvider(Base):
         Integer,
         ForeignKey("users.id")
     )
+
+    example_provider_id = Column(Integer, ForeignKey("demo_providers.id"))

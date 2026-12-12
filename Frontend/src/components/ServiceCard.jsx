@@ -1,33 +1,20 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Star, MapPin, Phone } from 'lucide-react';
+import { Star, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/use-toast';
 import { getServiceImage } from '@/lib/utils';
 import { Link } from "react-router-dom";
 
 const ServiceCard = ({ service }) => {
-  console.log(service);
-  const { toast } = useToast();
-
   const imgSrc = service.imageKey
   ? getServiceImage(service.imageKey)
   : service.image;
   
-  const handleContact = (serviceName) => {
-    toast({
-      title: "Contact Feature",
-      description: "This feature isn't implemented yet—we are working upon it!",
-      duration: 3000,
-    });
-  };
+  const search = service.imageKey ? `?service=${encodeURIComponent(service.imageKey)}` : "";
 
   return (
    <Link
-    to={`/category/${service.categoryId}`}
-    state={{
-        serviceKey: service.imageKey
-    }}
+    to={`/category/${service.categoryId}${search}`}
 >
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -95,10 +82,11 @@ const ServiceCard = ({ service }) => {
               </p>
             </div>
             <Button
+              asChild
               size="sm"
               className="bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-lg transition-all"
             >
-              Explore
+              <span>Explore</span>
             </Button>
           </div>
         </div>

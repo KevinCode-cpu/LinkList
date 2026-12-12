@@ -28,6 +28,7 @@ import SavedProvidersPage from "./pages/SavedProviders";
 import CustomerDashboard from "./pages/CustomerDashboard";
 import AccountPage from "./pages/AccountPage";                             
 import AdminDashboardPage from "./pages/AdminDashboardPage";
+import AdminDocumentPage from "./pages/AdminDocumentPage";
 import JobsBoardPage from "./pages/JobsBoardPage";
 import MyReviewsPage from "./pages/MyReviewsPage";
 import ProviderVerificationPage from "./pages/ProviderVerificationPage";
@@ -58,6 +59,7 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
           />
           <Route path="/provider-verification" element={<ProtectedRoute role="provider"><ProviderVerificationPage /></ProtectedRoute>} />
           <Route path="/admin-dashboard" element={<ProtectedRoute admin><AdminDashboardPage /></ProtectedRoute>} />
+          <Route path="/admin-document" element={<ProtectedRoute admin><AdminDocumentPage /></ProtectedRoute>} />
           <Route path="/jobs-board" element={<ProtectedRoute><JobsBoardPage /></ProtectedRoute>} />
           <Route path="/job-submissions" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
           <Route path="/job-submissions/:id" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
@@ -65,6 +67,7 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
           {/* Category Routes */}
+          <Route path="/example-provider/:id" element={<ProtectedRoute><ProviderDetailPage example /></ProtectedRoute>} />
           <Route
   path="/provider/:id"
   element={

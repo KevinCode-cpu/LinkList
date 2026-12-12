@@ -88,3 +88,7 @@ class DemoProvider(Base):
     emergency_service = Column(Boolean)
 
     working_hours = Column(String)
+
+    @property
+    def display_name(self):
+        return (self.business_name or "Provider").removesuffix(" (Demo)")

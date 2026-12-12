@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { apiError } from "../components/WorkflowPage";
 import { acceptRequest, getProviderRequests, rejectRequest } from "../api/callbacks";
 import { getJobs } from "../api/jobs";
+import { getSubmissions, publishSubmission } from "../api/postings";
 import { getProviderProfile, setProviderAvailability } from "../api/profile";
 import { getMyReviews } from "../api/reviews";
 import { getProviderServices } from "../api/services";
 import { getVerification } from "../api/verification";
+import { postingStatus } from "../components/PostingDetails";
 
 const panel = "bg-white rounded-[30px] shadow-lg p-8";
 const heroLink = "bg-white/10 border border-white/20 px-6 py-3 rounded-2xl hover:bg-white/20 transition-all font-semibold";
@@ -23,21 +25,28 @@ export default function ProviderDashboardPage() {
   const [issue, setIssue] = useState("");
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [published, setPublished] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => Promise.allSettled([
+    let request = 0;
+    const load = async () => {
+      const version = ++request;
+      const [owner, listings, requests, verification, jobs, reviews, submissions] = await Promise.allSettled([
       getProviderProfile(controller.signal), getProviderServices(controller.signal), getProviderRequests(controller.signal),
       getVerification(controller.signal), getJobs(true, controller.signal), getMyReviews(controller.signal),
-    ]).then(([owner, listings, requests, verification, jobs, reviews]) => {
-      if (controller.signal.aborted) return;
+      getSubmissions(undefined, controller.signal),
+      ]);
+      if (controller.signal.aborted || version !== request) return;
       setData({ owner: owner.value, listings: listings.value?.services, requests: requests.value,
-        verification: verification.value, jobs: jobs.value, reviews: reviews.value });
-    });
+        verification: verification.value, jobs: jobs.value, reviews: reviews.value,
+        submissions: submissions.value, submissionsFailed: submissions.status === "rejected" });
+    };
     load();
     window.addEventListener("focus", load);
     return () => { controller.abort(); window.removeEventListener("focus", load); };
-  }, []);
+  }, [refresh]);
 
   async function perform(action) {
     setIssue("");
@@ -48,11 +57,13 @@ export default function ProviderDashboardPage() {
   }
 
   const profile = data.owner?.profile;
+  const completeProfile = Boolean(profile?.business_name?.trim() && data.owner?.phone);
   const verified = data.verification?.status === "approved";
   const pending = data.requests?.filter(request => request.status === "pending");
   const visibleRequests = showHistory ? data.requests : pending;
   const assigned = data.jobs?.filter(job => job.status === "assigned" && job.application_status === "accepted");
   const listings = data.listings;
+  const drafts = data.submissions?.filter(row => row.kind === "provider" && !row.service_id);
 
   return (
     <div className="min-h-screen bg-slate-100 py-8">
@@ -78,6 +89,7 @@ export default function ProviderDashboardPage() {
         {state?.verificationSubmitted && <p role="status" className="text-green-700 font-semibold">Your PDF was submitted. You can use your dashboard while it is reviewed.</p>}
         {state?.submissionId && <p role="status" className="text-green-700 font-semibold">Your service was saved. <Link className="underline" to={`/job-submissions/${state.submissionId}`}>Check Submission Status</Link></p>}
         {state?.publishedServiceId && <p role="status" className="text-green-700 font-semibold">Your service is published.</p>}
+        {published && <p role="status" className="text-green-700 font-semibold">Your service is published. <Link className="underline" to={`/service/${published}`}>View Listing</Link></p>}
         {issue && <p role="alert" className="text-red-600">{issue}</p>}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-5">
           {[["Published Services", listings?.length, Briefcase], ["Pending Requests", pending?.length, Phone],
@@ -85,6 +97,25 @@ export default function ProviderDashboardPage() {
             <div key={label} className="bg-white rounded-[28px] p-6 shadow-lg"><Icon className="text-blue-700" /><p className="text-3xl font-bold mt-3">{value ?? "—"}</p><p className="text-gray-600">{label}</p></div>
           ))}
         </div>
+        <section className={panel}>
+          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Service Submissions</h2>
+            <Link to="/job-submissions" className={textLink}>All Submissions<ArrowRight size={16} /></Link></div>
+          <div className="space-y-3 mt-5">
+            {data.submissionsFailed && <p role="alert" className="text-red-600">Unable to load service submissions. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
+            {drafts?.length === 0 && <p className="text-gray-600">No service drafts awaiting publication.</p>}
+            {drafts?.map(row => <div key={row.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
+              <div><h3 className="font-semibold">{row.details.title}</h3><p className="text-gray-600">{postingStatus[row.status]}</p></div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link className={textLink} to={`/job-submissions/${row.id}`}>View Submission</Link>
+                {row.status === "ready_to_publish" && (completeProfile ? <Button disabled={busy} onClick={() => perform(async () => {
+                  const result = await publishSubmission(row.id);
+                  setPublished(result.service_id);
+                  setRefresh(value => value + 1);
+                })}>Publish Service</Button> : <Link className={textLink} to={`/provider-setup?submission=${row.id}`}>Complete Profile to Publish</Link>)}
+              </div>
+            </div>)}
+          </div>
+        </section>
         <section className={panel}>
           <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Published Services</h2>
             <Link to="/job-submissions" className={textLink}>Check Service Submissions<ArrowRight size={16} /></Link></div>

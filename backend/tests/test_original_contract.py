@@ -188,6 +188,8 @@ class OriginalContractTest(unittest.TestCase):
                    "locality": "Lalpur", "sub_district": "Ranchi Sadar", "district": "Ranchi", "state": "Jharkhand",
                    "pin_code": "834001", "payment_type": "fixed", "budget": 750, "experience_years": 8,
                    "availability": ["Wed", "Fri"], "languages": ["Hindi", "Bengali"], "identity_type": "sample",
+                   "service_radius_km": 23, "workday_start": "09:00", "workday_end": "16:30",
+                   "response_time_minutes": 45, "emergency_service": False,
                    "background_consent": True}
         pdf = b"%PDF-1.4\n% Synthetic proof\n%%EOF\n"
         upload = "/jobs/submissions"
@@ -222,7 +224,37 @@ class OriginalContractTest(unittest.TestCase):
         public = self.client.get(f"/public/service/{published.json()['service_id']}").json()
         self.assertEqual(public["details"]["availability"], details["availability"])
         self.assertEqual(public["details"]["languages"], details["languages"])
+        for field in ("service_radius_km", "workday_start", "workday_end", "response_time_minutes", "emergency_service"):
+            self.assertEqual(public["details"][field], details[field])
+        result = self.client.get("/providers/listings/home-daily-life", params={"service_key": "plumber"}).json()
+        self.assertTrue(any(card["service_id"] == published.json()["service_id"] for card in result))
         self.assertNotIn("identity_type", public["details"])
+
+    def test_example_and_real_provider_with_same_id_can_be_saved_independently(self):
+        from app.core.database import SessionLocal
+        from app.models.demo_provider import DemoProvider
+
+        provider_id = self.provider["user_id"]
+        with SessionLocal() as db:
+            db.add(DemoProvider(id=provider_id, business_name="Example Plumbing (Demo)", category="home-daily-life",
+                                service_key="plumber", whatsapp="private-fixture"))
+            db.commit()
+
+        saved = "/saved-providers"
+        headers = self.auth(self.customer)
+        self.assertEqual(self.client.get(saved + "/").status_code, 401)
+        for kind in ("provider", "example", "example"):
+            response = self.client.post(saved + "/save", headers=headers, params={"provider_id": provider_id, "kind": kind})
+            self.assertEqual(response.json(), {"saved": True})
+        rows = self.client.get(saved + "/", headers=headers).json()
+        self.assertEqual([row["kind"] for row in rows], ["example", "provider"])
+        self.assertEqual(rows[0]["business_name"], "Example Plumbing")
+        example = self.client.get(f"/demo-providers/detail/{provider_id}").json()
+        self.assertEqual(example["business_name"], "Example Plumbing")
+        self.assertIsNone(example["whatsapp"])
+        self.client.delete(f"{saved}/{provider_id}", headers=headers, params={"kind": "example"}).raise_for_status()
+        self.assertEqual(self.client.get(f"{saved}/check/{provider_id}", headers=headers).json(), {"saved": True})
+        self.assertEqual(self.client.get(f"{saved}/check/{provider_id}", headers=headers, params={"kind": "example"}).json(), {"saved": False})
 
     def test_callback_discloses_only_the_accepted_contact(self):
         path = "/public/service/" + str(self.service_id)

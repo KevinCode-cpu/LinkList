@@ -265,7 +265,7 @@ def seed_demo_providers(db):
 
             provider = DemoProvider(
 
-                business_name=business_name(service_name) + " (Demo)",
+                business_name=business_name(service_name),
 
                 owner_name=owner_name(),
 

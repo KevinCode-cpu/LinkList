@@ -79,6 +79,7 @@ export default function PostJobPage() {
     if (saving) return;
     const documents = Object.values(files).filter(Boolean);
     if (!form.availability.length || !form.languages.length) return setError("Choose at least one working day and one language.");
+    if (Boolean(form.workday_start) !== Boolean(form.workday_end)) return setError("Enter both the start and end time for working hours.");
     if (needProof && !files.identity) return setError("Upload a government ID or sample PDF.");
     if (files.identity && !form.identity_type) return setError("Choose the type of identity document.");
     if (documents.length && !form.background_consent) return setError("Confirm that staff may review your attachments.");
@@ -87,7 +88,12 @@ export default function PostJobPage() {
     setError("");
     try {
       const saved = await submitPosting({ ...form, budget: Number(form.budget), identity_type: form.identity_type || null,
-        minimum_booking: form.minimum_booking || null, experience_years: form.experience_years ? Number(form.experience_years) : null }, files, reference);
+        minimum_booking: form.minimum_booking || null, experience_years: form.experience_years ? Number(form.experience_years) : null,
+        service_radius_km: form.service_radius_km ? Number(form.service_radius_km) : null,
+        workday_start: form.workday_start || null, workday_end: form.workday_end || null,
+        response_time_minutes: form.response_time_minutes ? Number(form.response_time_minutes) : null,
+        emergency_service: provider ? Boolean(form.emergency_service) : null,
+      }, files, reference);
       if (provider) navigate("/provider-dashboard", { replace: true, state: { submissionId: saved.id } });
       else navigate(`/job-submissions/${saved.id}`, { replace: true });
     } catch (err) {
@@ -126,6 +132,21 @@ export default function PostJobPage() {
           </div>
         </section>
         <Checkboxes label="Availability / Working Days" values={days} selected={form.availability} onChange={value => toggle("availability", value)} />
+        <section className="space-y-4">
+          <h2 className="font-semibold text-gray-900">{provider ? "Service Coverage and Hours" : "Preferred Coverage and Hours"}</h2>
+          <Field label={provider ? "Service Radius (km)" : "Preferred Service Radius (km)"} name="service_radius_km"
+            value={form.service_radius_km} onChange={change} type="number" min={1} max={500} step={1} required={provider} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Working Hours From" name="workday_start" value={form.workday_start} onChange={change} type="time" />
+            <Field label="Working Hours Until" name="workday_end" value={form.workday_end} onChange={change} type="time" />
+          </div>
+          {provider && <>
+            <Field label="Typical Response Time (minutes)" name="response_time_minutes" value={form.response_time_minutes}
+              onChange={change} type="number" min={1} max={10080} step={1} />
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.emergency_service)}
+              onChange={event => update("emergency_service", event.target.checked)} />Offer emergency service</label>
+          </>}
+        </section>
         <section className="space-y-4">
           <h2 className="font-semibold text-gray-900">Identity Verification</h2>
           {existingProof ? <p className="text-sm text-gray-600">Your ID is already {verification.status === "approved" ? "approved" : "under review"}.</p> : <>

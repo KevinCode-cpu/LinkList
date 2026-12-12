@@ -1,92 +1,22 @@
 import API from "./api";
 
-export const saveProvider =
-async (
+export const savedProviderKey = (id, kind = "provider") => `${kind}:${id}`;
 
-  providerId,
-  token
+export const savedProviderPath = (id, kind = "provider") =>
+  kind === "example" ? `/example-provider/${id}` : `/provider/${id}`;
 
-) => {
+export async function saveProvider(id, kind = "provider") {
+  return (await API.post("/saved-providers/save", null, { params: { provider_id: id, kind } })).data;
+}
 
-  const res =
-    await API.post(
+export async function getSavedProviders(signal) {
+  return (await API.get("/saved-providers/", { signal })).data;
+}
 
-      "/saved-providers/save",
+export async function removeSavedProvider(id, kind = "provider") {
+  return (await API.delete(`/saved-providers/${id}`, { params: { kind } })).data;
+}
 
-      null,
-
-      {
-
-        params: {
-          provider_id:
-          providerId
-        },
-
-        headers: {
-          Authorization:
-          `Bearer ${token}`
-        }
-
-      }
-
-    );
-
-  return res.data;
-};
-
-export const getSavedProviders =
-async (token) => {
-
-  const res =
-    await API.get(
-
-      "/saved-providers",
-
-      {
-        headers: {
-          Authorization:
-          `Bearer ${token}`
-        }
-      }
-
-    );
-
-  return res.data;
-};
-
-export const removeSavedProvider =
-async (
-
-  providerId,
-  token
-
-) => {
-
-  const res =
-    await API.delete(
-
-      `/saved-providers/${providerId}`,
-
-      {
-        headers: {
-          Authorization:
-          `Bearer ${token}`
-        }
-      }
-
-    );
-
-  return res.data;
-};
-
-export const isProviderSaved = async (providerId) => {
-
-    const res = await API.get(
-
-        `/saved-providers/check/${providerId}`
-
-    );
-
-    return res.data;
-
-};
+export async function isProviderSaved(id, kind = "provider", signal) {
+  return (await API.get(`/saved-providers/check/${id}`, { params: { kind }, signal })).data;
+}

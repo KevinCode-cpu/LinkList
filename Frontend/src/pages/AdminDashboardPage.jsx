@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import WorkflowPage, { apiError, selectClass } from "../components/WorkflowPage";
-import { decideVerification, downloadSupportingFile, downloadVerification, getReviewQueue } from "../api/verification";
+import { decideVerification, getReviewQueue, verificationPreviewChannel, verificationPreviewPath } from "../api/verification";
 import AdminJobReview from "../components/AdminJobReview";
 import { fileLabels } from "../components/PostingDetails";
 
@@ -16,7 +16,7 @@ export default function AdminDashboardPage() {
   const [revision, setRevision] = useState(0);
   const [errors, setErrors] = useState("");
   const [reasons, setReasons] = useState({});
-  const [downloaded, setDownloaded] = useState({});
+  const [viewed, setViewed] = useState({});
   const [busy, setBusy] = useState(null);
 
   useEffect(() => {
@@ -29,19 +29,22 @@ export default function AdminDashboardPage() {
     return () => controller.abort();
   }, [providerTab, status, revision]);
 
-  async function run(row, action, file) {
+  useEffect(() => {
+    if (!providerTab) return;
+    const channel = new BroadcastChannel(verificationPreviewChannel);
+    channel.onmessage = ({ data }) => {
+      if (typeof data?.revision !== "string" || !/^[a-f0-9]{32}$/.test(data.revision)) return;
+      setViewed(previous => ({ ...previous, [data.revision]: data.provider }));
+    };
+    return () => channel.close();
+  }, [providerTab]);
+
+  async function run(row, action) {
     setBusy(row.provider_id);
     setErrors("");
     try {
-      if (action === "download") {
-        await downloadVerification(row);
-        setDownloaded(previous => ({ ...previous, [row.revision]: true }));
-      } else if (action === "supporting") {
-        await downloadSupportingFile(row, file);
-      } else {
-        await decideVerification(row, action, reasons[row.revision] || "");
-        setRevision(current => current + 1);
-      }
+      await decideVerification(row, action, reasons[row.revision] || "");
+      setRevision(current => current + 1);
     } catch (err) {
       setErrors(apiError(err, "Unable to complete the review action."));
     } finally {
@@ -80,10 +83,11 @@ export default function AdminDashboardPage() {
               <>
                 <Input aria-label={`Review note for ${row.name || "provider"}`} maxLength={300} placeholder="Optional note for the provider" value={reasons[row.revision] || ""} onChange={event => setReasons(current => ({ ...current, [row.revision]: event.target.value }))} />
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={busy !== null} onClick={() => run(row, "download")}>Download ID Proof</Button>
-                  {row.supporting_files.map(file => <Button key={`${file.posting_id}-${file.kind}`} variant="outline" disabled={busy !== null}
-                    onClick={() => run(row, "supporting", file)}>Download {fileLabels[file.kind]}</Button>)}
-                  {row.document_type !== "sample" && <Button disabled={busy !== null || !downloaded[row.revision]} onClick={() => run(row, "approved")}>Approve Provider</Button>}
+                  <Button variant="outline" asChild><Link to={verificationPreviewPath(row)} target="_blank" rel="noopener noreferrer">View ID Proof</Link></Button>
+                  {row.supporting_files.map(file => <Button key={`${file.posting_id}-${file.kind}`} variant="outline" asChild>
+                    <Link to={verificationPreviewPath(row, file)} target="_blank" rel="noopener noreferrer">View {fileLabels[file.kind]}</Link>
+                  </Button>)}
+                  {row.document_type !== "sample" && <Button disabled={busy !== null || viewed[row.revision] !== String(row.provider_id)} onClick={() => run(row, "approved")}>Approve Provider</Button>}
                   <Button variant="outline" disabled={busy !== null} onClick={() => run(row, "rejected")}>Decline</Button>
                 </div>
               </>

@@ -43,7 +43,7 @@ def get_providers_by_category(
             provider.id,
 
             "business_name":
-            provider.business_name,
+            provider.display_name,
 
             "experience":
             provider.experience,

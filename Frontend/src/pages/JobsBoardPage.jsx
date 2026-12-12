@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import WorkflowPage, { apiError } from "../components/WorkflowPage";
-import { minimumBooking, postingStatus } from "../components/PostingDetails";
+import { minimumBooking, postingStatus, workingHours } from "../components/PostingDetails";
 import { acceptApplication, applyForJob, getApplications, getJobs, updateJob } from "../api/jobs";
 
 function JobCard({ job, provider, refresh }) {
@@ -32,6 +32,8 @@ function JobCard({ job, provider, refresh }) {
       <p className="text-sm text-gray-600">{[job.locality, job.district, job.state].filter(Boolean).join(", ")}</p>
       {job.budget != null && <p className="font-semibold">₹{job.budget}{job.payment_type === "hourly" ? "/hour" : ""}</p>}
       {requirements.availability?.length > 0 && <p className="text-sm text-gray-600">Working days: {requirements.availability.join(", ")}</p>}
+      {workingHours(requirements) && <p className="text-sm text-gray-600">Preferred hours: {workingHours(requirements)}</p>}
+      {requirements.service_radius_km && <p className="text-sm text-gray-600">Preferred service radius: {requirements.service_radius_km} km</p>}
       {requirements.languages?.length > 0 && <p className="text-sm text-gray-600">Languages: {requirements.languages.join(", ")}</p>}
       {requirements.minimum_booking && <p className="text-sm text-gray-600">Minimum booking: {minimumBooking(requirements.minimum_booking)}</p>}
       {provider && open && !job.application_status && (

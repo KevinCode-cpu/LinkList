@@ -21,8 +21,9 @@ def create_customer_posting(db: Session, user: User, form: PostingForm) -> Posti
 
 
 def public_posting_details(details: dict | None) -> dict:
-    return {key: details[key] for key in ("availability", "languages", "minimum_booking", "experience_years", "sub_district")
-            if details and details.get(key) is not None}
+    fields = ("availability", "languages", "minimum_booking", "experience_years", "sub_district",
+              "service_radius_km", "workday_start", "workday_end", "response_time_minutes", "emergency_service")
+    return {key: details[key] for key in fields if details and details.get(key) is not None}
 
 
 def public_service_posting_details(db: Session, service_id: int) -> dict:
