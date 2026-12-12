@@ -1,4 +1,5 @@
 import React,{
+useCallback,
 useEffect,
 useState
 } from "react";
@@ -10,6 +11,8 @@ getCustomerDashboard
 }
 from "../api/dashboard";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
+import { postingStatus } from "../components/PostingDetails";
+import { useVisiblePolling } from "../lib/useVisiblePolling";
 import {
     Heart,
     CalendarDays,
@@ -29,7 +32,8 @@ const AccountPage = () => {
 
     const [dashboard, setDashboard] = useState(null);
     const [profile, setProfile] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loadingDashboard, setLoadingDashboard] = useState(true);
+    const [loadingProfile, setLoadingProfile] = useState(true);
 
     const handleLogout = () => {
 
@@ -39,68 +43,27 @@ const AccountPage = () => {
 
     };
 
-    const loadDashboard = async () => {
-
+    const loadDashboard = useCallback(async signal => {
         try {
-
-            const data = await getCustomerDashboard();
-
-            setDashboard(data);
-
+            const data = await getCustomerDashboard(signal);
+            if (!signal.aborted) setDashboard(data);
+        } catch (err) {
+            if (!signal.aborted) console.error(err);
+        } finally {
+            if (!signal.aborted) setLoadingDashboard(false);
         }
-
-        catch (err) {
-
-            console.error(err);
-
-        }
-
-    };
-
-    const loadProfile = async () => {
-
-        try {
-
-            const data = await getProfile();
-
-            setProfile(data);
-
-        }
-
-        catch (err) {
-
-            console.error(err);
-
-        }
-
-    };
+    }, []);
+    useVisiblePolling(loadDashboard);
 
     useEffect(() => {
-
-        async function init() {
-
-            try {
-
-                await Promise.all([
-                    loadDashboard(),
-                    loadProfile()
-                ]);
-
-            }
-
-            finally {
-
-                setLoading(false);
-
-            }
-
-        }
-
-        init();
-
+        let active = true;
+        getProfile().then(data => { if (active) setProfile(data); })
+            .catch(err => { if (active) console.error(err); })
+            .finally(() => { if (active) setLoadingProfile(false); });
+        return () => { active = false; };
     }, []);
 
-   if (loading) {
+   if (loadingDashboard || loadingProfile) {
     return <LoadingSkeleton />;
 }
 
@@ -1099,13 +1062,13 @@ font-bold
 "
 >
 
-Recent Activity
+Recent Jobs and Bookings
 
 </h2>
 
 <p className="text-gray-500 mt-2">
 
-Your latest LinkList updates.
+Track approvals and applications for your latest posts.
 
 </p>
 
@@ -1119,7 +1082,7 @@ font-semibold
 "
 >
 
-View All
+View My Jobs
 
 </button>
 
@@ -1127,9 +1090,9 @@ View All
 
 <div className="mt-8 space-y-4">
 {dashboard?.recent_jobs?.length ? dashboard.recent_jobs.map(job => (
-  <button key={job.id} onClick={() => navigate("/jobs-board")} className="w-full text-left rounded-2xl bg-slate-50 hover:bg-blue-50 p-5">
+  <button key={job.id} onClick={() => navigate(`/jobs-board?job=${job.id}`)} className="w-full text-left rounded-2xl bg-slate-50 hover:bg-blue-50 p-5">
     <span className="block font-semibold">{job.title || "Service booking"}</span>
-    <span className="text-sm text-gray-600 capitalize">{job.status}</span>
+    <span className="text-sm text-gray-600 capitalize">{postingStatus[job.status] || job.status}</span>
   </button>
 )) : <p className="text-gray-600">Your posted jobs and bookings will appear here.</p>}
 </div>

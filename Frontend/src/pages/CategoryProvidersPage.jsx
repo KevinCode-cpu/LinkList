@@ -58,8 +58,8 @@ export default function CategoryProvidersPage() {
   const serviceKey = params.get("service") || location.state?.serviceKey;
   const district = useDistrict();
   const activeDistrict = params.get("allDistricts") === "1" ? "" : district;
-  const listingPath = !token ? "/signup?role=provider"
-    : localStorage.getItem("user_role") === "provider" ? "/provider-dashboard" : null;
+  const isProvider = token && localStorage.getItem("user_role") === "provider";
+  const listingPath = !token ? "/signup?role=provider" : isProvider ? "/provider-dashboard" : null;
   const [results, setResults] = useState(null);
   const [bookmarks, setBookmarks] = useState({ token: null, keys: new Set() });
   const [saving, setSaving] = useState(null);
@@ -125,7 +125,10 @@ export default function CategoryProvidersPage() {
   if (activeDistrict) params.set("allDistricts", "1"); else params.delete("allDistricts");
 
   return <div className="max-w-7xl mx-auto p-6">
-    <h1 className="text-4xl font-bold mb-8 capitalize">{category} Providers</h1>
+    <div className="flex flex-wrap justify-between gap-3 items-baseline mb-8">
+      <h1 className="text-4xl font-bold capitalize">{category} Providers</h1>
+      {token && <Link to="/jobs-board" className="text-blue-700 font-semibold">{isProvider ? "Find Customer Jobs" : "View My Jobs"}</Link>}
+    </div>
     {district && <Link className="inline-block text-blue-700 mb-4 font-semibold" to={{ search: params.toString() }}>
       {activeDistrict ? "See All Districts" : `Show ${district} Only`}
     </Link>}

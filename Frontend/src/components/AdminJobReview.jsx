@@ -35,6 +35,7 @@ export default function AdminJobReview() {
 
   const visible = rows?.filter(item => [item.details.title, item.name, item.job_id].join(" ").toLowerCase().includes(filter.trim().toLowerCase()));
   return <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 space-y-5">
+    <p className="text-sm text-gray-600">Approved jobs appear on the provider Jobs Board and in the customer’s My Jobs.</p>
     <div className="flex flex-wrap gap-3 items-end">
       <div className="space-y-2"><Label htmlFor="job-review-status">Job Status</Label>
         <select id="job-review-status" className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>

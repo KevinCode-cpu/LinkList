@@ -1,37 +1,43 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import WorkflowPage, { apiError } from "../components/WorkflowPage";
 import PostingDetails, { fileLabels, postingStatus } from "../components/PostingDetails";
 import { downloadPostingFile, getSubmissions, publishSubmission } from "../api/postings";
+import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 export default function JobSubmissionsPage() {
   const { id } = useParams();
   const provider = localStorage.getItem("user_role") === "provider";
   const [result, setResult] = useState(null);
   const [version, setVersion] = useState(0);
-  const [issue, setIssue] = useState("");
+  const [loadIssue, setLoadIssue] = useState("");
+  const [actionIssue, setActionIssue] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setIssue("");
-    getSubmissions(id, controller.signal).then(value => { if (!controller.signal.aborted) setResult({ id, value }); }).catch(err => {
-      if (!controller.signal.aborted) setIssue(apiError(err, "Unable to load your submissions."));
-    });
-    return () => controller.abort();
-  }, [id, version]);
+  const load = useCallback(async signal => {
+    try {
+      const value = await getSubmissions(id, signal);
+      if (signal.aborted) return;
+      setResult({ id, value });
+      setLoadIssue("");
+    } catch (err) {
+      if (!signal.aborted) setLoadIssue(apiError(err, "Unable to load your submissions."));
+    }
+  }, [id]);
+  useVisiblePolling(load, version);
 
   async function run(action) {
-    setIssue("");
+    setActionIssue("");
     setBusy(true);
     try { await action(); }
-    catch (err) { setIssue(apiError(err, "Unable to complete that action.")); }
+    catch (err) { setActionIssue(apiError(err, "Unable to complete that action.")); }
     finally { setBusy(false); }
   }
 
   const value = result?.id === id ? result?.value : null;
   const rows = id && value ? [value] : value;
+  const issue = actionIssue || loadIssue;
   return (
     <WorkflowPage title={id ? "Submission Details" : "My Submissions"} backTo={id ? "/job-submissions" : provider ? "/provider-dashboard" : "/jobs-board"}
       backLabel={id ? "Back to My Submissions" : provider ? "Back to Provider Dashboard" : "Back to My Jobs"}>
@@ -49,6 +55,9 @@ export default function JobSubmissionsPage() {
             <span role="status" className="font-semibold text-blue-700">{postingStatus[row.status] || row.status}</span>
           </div>
           {row.note && <p className="text-gray-700">Review note: {row.note}</p>}
+          {row.kind === "customer" && row.status === "open" && <p className="text-sm text-gray-600">
+            Providers can now apply on the Jobs Board. <Link to={`/jobs-board?job=${row.job_id}`} className="font-semibold text-blue-700">View in My Jobs</Link>
+          </p>}
           {id ? <>
             <PostingDetails details={row.details} />
             {row.documents.length > 0 && <div className="space-y-2">

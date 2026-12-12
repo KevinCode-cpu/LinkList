@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import React, { useCallback, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import WorkflowPage, { apiError } from "../components/WorkflowPage";
 import { minimumBooking, postingStatus, workingHours } from "../components/PostingDetails";
 import { acceptApplication, applyForJob, getApplications, getJobs, updateJob } from "../api/jobs";
+import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 function JobCard({ job, provider, refresh }) {
   const [applications, setApplications] = useState(null);
@@ -84,33 +85,42 @@ function JobCard({ job, provider, refresh }) {
 
 export default function JobsBoardPage() {
   const { state } = useLocation();
+  const [params] = useSearchParams();
+  const selectedJob = params.get("job");
   const provider = localStorage.getItem("user_role") === "provider";
   const [jobs, setJobs] = useState(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    getJobs(provider, controller.signal).then(setJobs).catch(err => {
-      if (!controller.signal.aborted) setError(apiError(err, "Unable to load jobs."));
-    });
-    return () => controller.abort();
-  }, [provider, version]);
+  const load = useCallback(async signal => {
+    try {
+      const latest = await getJobs(provider, signal);
+      if (signal.aborted) return;
+      setJobs(latest);
+      setError("");
+    } catch (err) {
+      if (!signal.aborted) setError(apiError(err, "Unable to load jobs."));
+    }
+  }, [provider]);
+  useVisiblePolling(load, version);
 
-  const filtered = jobs?.filter(job => [job.title, job.category, job.district, job.status].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const filtered = jobs?.filter(job => selectedJob ? String(job.id) === selectedJob
+    : [job.title, job.category, job.district, job.status].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <WorkflowPage title={provider ? "Jobs Board" : "My Jobs"} backTo={provider ? "/provider-dashboard" : "/account"}>
       <div className="space-y-4">
         {state?.posted && <p role="status" className="text-green-700 font-semibold">Your job was posted.</p>}
         <div className="flex flex-wrap gap-3 items-center">
-          <Input aria-label="Search jobs" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by job, category, or district" className="sm:w-96" />
+          {selectedJob ? <Link className="text-blue-700 font-semibold" to="/jobs-board">Show All Jobs</Link>
+            : <Input aria-label="Search jobs" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by job, category, or district" className="sm:w-96" />}
+          <Button variant="outline" onClick={() => setVersion(value => value + 1)}>Refresh Jobs</Button>
           {!provider && <><Link className="text-blue-700 font-semibold" to="/post-job">Post a Job</Link>
             <Link className="text-blue-700 font-semibold" to="/job-submissions">My Submissions</Link></>}
         </div>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         {!jobs && !error && <p role="status">Loading jobs…</p>}
-        {filtered?.length === 0 && <p className="text-gray-600">{query ? "No matching jobs." : "No jobs to show yet."}</p>}
+        {filtered?.length === 0 && <p className="text-gray-600">{selectedJob ? "This job is unavailable." : query ? "No matching jobs." : "No jobs to show yet."}</p>}
         {filtered?.map(job => <JobCard key={job.id} job={job} provider={provider} refresh={() => setVersion(value => value + 1)} />)}
       </div>
     </WorkflowPage>

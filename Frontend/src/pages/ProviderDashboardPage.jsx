@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, Briefcase, CalendarDays, Phone, Star, UserCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { getMyReviews } from "../api/reviews";
 import { getProviderServices } from "../api/services";
 import { getVerification } from "../api/verification";
 import { postingStatus } from "../components/PostingDetails";
+import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 const panel = "bg-white rounded-[30px] shadow-lg p-8";
 const heroLink = "bg-white/10 border border-white/20 px-6 py-3 rounded-2xl hover:bg-white/20 transition-all font-semibold";
@@ -27,20 +28,34 @@ export default function ProviderDashboardPage() {
   const [showHistory, setShowHistory] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [published, setPublished] = useState(null);
+  const [jobs, setJobs] = useState(null);
+  const [jobsError, setJobsError] = useState("");
+
+  const loadJobs = useCallback(async signal => {
+    try {
+      const latest = await getJobs(true, signal);
+      if (signal.aborted) return;
+      setJobs(latest);
+      setJobsError("");
+    } catch (err) {
+      if (!signal.aborted) setJobsError(apiError(err, "Unable to load open jobs."));
+    }
+  }, []);
+  useVisiblePolling(loadJobs);
 
   useEffect(() => {
     const controller = new AbortController();
     let request = 0;
     const load = async () => {
       const version = ++request;
-      const [owner, listings, requests, verification, jobs, reviews, submissions] = await Promise.allSettled([
+      const [owner, listings, requests, verification, reviews, submissions] = await Promise.allSettled([
       getProviderProfile(controller.signal), getProviderServices(controller.signal), getProviderRequests(controller.signal),
-      getVerification(controller.signal), getJobs(true, controller.signal), getMyReviews(controller.signal),
+      getVerification(controller.signal), getMyReviews(controller.signal),
       getSubmissions(undefined, controller.signal),
       ]);
       if (controller.signal.aborted || version !== request) return;
       setData({ owner: owner.value, listings: listings.value?.services, requests: requests.value,
-        verification: verification.value, jobs: jobs.value, reviews: reviews.value,
+        verification: verification.value, reviews: reviews.value,
         submissions: submissions.value, submissionsFailed: submissions.status === "rejected" });
     };
     load();
@@ -61,7 +76,8 @@ export default function ProviderDashboardPage() {
   const verified = data.verification?.status === "approved";
   const pending = data.requests?.filter(request => request.status === "pending");
   const visibleRequests = showHistory ? data.requests : pending;
-  const assigned = data.jobs?.filter(job => job.status === "assigned" && job.application_status === "accepted");
+  const assigned = jobs?.filter(job => job.status === "assigned" && job.application_status === "accepted");
+  const openJobs = jobs?.filter(job => job.status === "open" && !job.application_status).slice(0, 3);
   const listings = data.listings;
   const drafts = data.submissions?.filter(row => row.kind === "provider" && !row.service_id);
 
@@ -97,6 +113,19 @@ export default function ProviderDashboardPage() {
             <div key={label} className="bg-white rounded-[28px] p-6 shadow-lg"><Icon className="text-blue-700" /><p className="text-3xl font-bold mt-3">{value ?? "—"}</p><p className="text-gray-600">{label}</p></div>
           ))}
         </div>
+        <section className={panel}>
+          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Open Customer Jobs</h2>
+            <Link to="/jobs-board" className={textLink}>View Jobs Board<ArrowRight size={16} /></Link></div>
+          <div className="space-y-3 mt-5">
+            {jobsError && <p role="alert" className="text-red-600">{jobsError}</p>}
+            {!jobs && !jobsError && <p role="status" className="text-gray-600">Loading open jobs…</p>}
+            {openJobs?.length === 0 && <p className="text-gray-600">No new jobs are open for applications.</p>}
+            {openJobs?.map(job => <div key={job.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
+              <div><h3 className="font-semibold">{job.title}</h3><p className="text-gray-600">{[job.category, job.district].filter(Boolean).join(" · ")}</p></div>
+              <Link to={`/jobs-board?job=${job.id}`} className={textLink}>View Job</Link>
+            </div>)}
+          </div>
+        </section>
         <section className={panel}>
           <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Service Submissions</h2>
             <Link to="/job-submissions" className={textLink}>All Submissions<ArrowRight size={16} /></Link></div>
