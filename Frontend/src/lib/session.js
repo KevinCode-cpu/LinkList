@@ -51,16 +51,16 @@ export function useAccessToken() {
   return useSyncExternalStore(subscribe, getAccessToken);
 }
 
-export function accountPath(role = localStorage.getItem("user_role") || localStorage.getItem("role")) {
+export function accountPath() {
   if (localStorage.getItem("is_admin") === "true") return "/admin-dashboard";
-  return role === "provider" ? "/job-submissions" : "/account";
+  return "/account";
 }
 
-export function sessionDestination(from, role) {
+export function sessionDestination(from) {
   const destination = from?.pathname;
   if (!destination?.startsWith("/") || destination.startsWith("//") || destination.includes("\\")
       || destination === "/login" || destination === "/signup") {
-    return accountPath(role);
+    return accountPath();
   }
   return destination + (from.search || "") + (from.hash || "");
 }

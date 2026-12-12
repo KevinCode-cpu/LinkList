@@ -178,6 +178,13 @@ def my_postings(response: Response, user: User = Depends(get_current_user), db: 
             for posting in rows]
 
 
+@router.get("/jobs/submissions/eligibility")
+def service_post_eligibility(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers.update(PRIVATE_HEADERS)
+    submitted = select(Posting.id).where(Posting.owner_id == user.id, Posting.kind == "provider").exists()
+    return {"has_service_posts": bool(db.scalar(select(submitted)))}
+
+
 @router.get("/jobs/submissions/{posting_id}")
 def my_posting(posting_id: int, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     posting = db.scalar(select(Posting).where(Posting.id == posting_id, Posting.owner_id == user.id))

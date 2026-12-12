@@ -17,8 +17,7 @@ const ProtectedRoute = ({ children, role, admin = false }) => {
 export function GuestRoute({ children }) {
   const token = useAccessToken();
   const { state } = useLocation();
-  const role = localStorage.getItem("user_role") || localStorage.getItem("role");
-  return token ? <Navigate to={sessionDestination(state?.from, role)} replace /> : children;
+  return token ? <Navigate to={sessionDestination(state?.from)} replace /> : children;
 }
 
 export default ProtectedRoute;

@@ -9,6 +9,7 @@ import { submitPosting } from "../api/postings";
 import { getProviderProfile } from "../api/profile";
 import { getVerification } from "../api/verification";
 import { allServices, categories } from "../data/categoriesData";
+import { useServicePostAccess } from "../lib/servicePostAccess";
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const languages = ["Hindi", "English", "Bengali", "Tamil", "Telugu", "Other"];
@@ -33,6 +34,7 @@ function Field({ label, name, value, onChange, required, ...props }) {
 
 export default function PostJobPage() {
   const navigate = useNavigate();
+  const { canViewServicePosts, markServicePosted } = useServicePostAccess();
 
   const [form, setForm] = useState({ payment_type: "fixed", availability: [], languages: [], background_consent: false });
   const [files, setFiles] = useState({});
@@ -103,6 +105,7 @@ export default function PostJobPage() {
         response_time_minutes: form.response_time_minutes ? Number(form.response_time_minutes) : null,
         emergency_service: Boolean(form.emergency_service),
       }, files, reference);
+      markServicePosted();
       navigate("/job-submissions", { replace: true, state: { submissionId: saved.id } });
     } catch (err) {
       setError(apiError(err, "Check your job details and attachments and try again."));
@@ -225,7 +228,7 @@ export default function PostJobPage() {
       <div className="mt-8 bg-blue-50 rounded-xl p-6">
         <h2 className="font-semibold text-gray-900">What happens next?</h2>
         <p className="text-sm text-gray-700 mt-2">Track your service in My Service Posts. Once approved, it will appear in the live catalogue automatically.</p>
-        <Link className="inline-block text-blue-700 font-semibold mt-3" to="/job-submissions">My Service Posts</Link>
+        {canViewServicePosts && <Link className="inline-block text-blue-700 font-semibold mt-3" to="/job-submissions">My Service Posts</Link>}
       </div>
     </WorkflowPage>
   );

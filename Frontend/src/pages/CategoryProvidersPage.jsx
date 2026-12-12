@@ -8,6 +8,7 @@ import {
 import { useDistrict } from "../lib/locationPreference";
 import { useAccessToken } from "../lib/session";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
+import { useServicePostAccess } from "../lib/servicePostAccess";
 
 function ProviderCards({ providers, kind, bookmarks, savingDisabled, onSave }) {
   return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -55,6 +56,7 @@ export default function CategoryProvidersPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const token = useAccessToken();
+  const { canViewServicePosts } = useServicePostAccess();
   const params = new URLSearchParams(location.search);
   const serviceKey = params.get("service") || location.state?.serviceKey;
   const district = useDistrict();
@@ -135,7 +137,7 @@ export default function CategoryProvidersPage() {
   return <div className="max-w-7xl mx-auto p-6">
     <div className="flex flex-wrap justify-between gap-3 items-baseline mb-8">
       <h1 className="text-4xl font-bold capitalize">{category} Providers</h1>
-      {token && <Link to="/job-submissions" className="text-blue-700 font-semibold">My Service Posts</Link>}
+      {canViewServicePosts && <Link to="/job-submissions" className="text-blue-700 font-semibold">My Service Posts</Link>}
     </div>
     {district && <Link className="inline-block text-blue-700 mb-4 font-semibold" to={{ search: params.toString() }}>
       {activeDistrict ? "See All Districts" : `Show ${district} Only`}

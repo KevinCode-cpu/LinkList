@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { postingStatus } from "../components/PostingDetails";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
 import { useSentCallbacks } from "../lib/useSentCallbacks";
+import { useServicePostAccess } from "../lib/servicePostAccess";
 import {
     Heart,
     CalendarDays,
@@ -32,6 +33,7 @@ import {
 const AccountPage = () => {
 
     const navigate = useNavigate();
+    const { canViewServicePosts } = useServicePostAccess();
 
     const [dashboard, setDashboard] = useState(null);
     const [profile, setProfile] = useState(null);
@@ -416,13 +418,7 @@ Signed in as
     </div>
 
     <div
-    className="
-    grid
-    grid-cols-1
-    sm:grid-cols-2
-    xl:grid-cols-4
-    gap-7
-    "
+    className={`grid grid-cols-1 sm:grid-cols-2 gap-7 ${canViewServicePosts ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}
     >
 
         {/* ================= Saved Providers ================= */}
@@ -501,9 +497,7 @@ Signed in as
 
         </div>
 
-        {/* ================= Bookings ================= */}
-
-        <div
+        {canViewServicePosts && <div
 
             onClick={() => navigate("/job-submissions")}
 
@@ -575,7 +569,7 @@ Signed in as
 
             </p>
 
-        </div>
+        </div>}
 
         {/* ================= Callbacks ================= */}
 
@@ -753,13 +747,7 @@ Signed in as
 </section>
 
 <div
-className="
-grid
-grid-cols-1
-xl:grid-cols-3
-gap-8
-mt-10
-"
+className={`grid grid-cols-1 gap-8 mt-10 ${canViewServicePosts ? "xl:grid-cols-3" : ""}`}
 >
 
 {/* ===================================================== */}
@@ -1055,7 +1043,7 @@ completion === 100
 {/* RECENT ACTIVITY */}
 {/* ===================================================== */}
 
-<div
+{canViewServicePosts && <div
 className="
 xl:col-span-2
 bg-white
@@ -1116,7 +1104,7 @@ View My Service Posts
   </button>
 )) : <p className="text-gray-600">Your service posts will appear here.</p>}
 </div>
-</div>
+</div>}
 </div>
 
 {/* AI ASSISTANT + RECOMMENDED SERVICES */}

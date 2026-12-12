@@ -13,6 +13,10 @@ export async function getSubmissions(id, signal) {
   return (await API.get(id ? `/jobs/submissions/${id}` : "/jobs/submissions", { signal })).data;
 }
 
+export async function hasServicePosts(signal) {
+  return (await API.get("/jobs/submissions/eligibility", { signal })).data.has_service_posts;
+}
+
 export async function getServiceReviewQueue(signal) {
   return (await API.get("/admin/service-postings", { signal })).data;
 }

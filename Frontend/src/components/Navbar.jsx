@@ -7,11 +7,13 @@ import LinkListLogo from '@/assets/logo.png';
 import ProfileMenu from "./ProfileMenu";
 import { accountPath, useAccessToken } from "../lib/session";
 import { setDistrict, useDistrict } from "../lib/locationPreference";
+import { useServicePostAccess } from "../lib/servicePostAccess";
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
  const isLoggedIn = Boolean(useAccessToken());
+ const { canViewServicePosts } = useServicePostAccess();
  const district = useDistrict();
  const [locationOpen, setLocationOpen] = useState(false);
   
@@ -119,6 +121,8 @@ const Navbar = () => {
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           className="md:hidden p-2"
+          aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={isMobileMenuOpen}
         >
           {isMobileMenuOpen ? (
             <X className="w-6 h-6" />
@@ -176,6 +180,10 @@ const Navbar = () => {
 </Link>
 
 )}
+
+          {canViewServicePosts && <Button asChild variant="outline" className="w-full h-12">
+            <Link to="/job-submissions" onClick={() => setIsMobileMenuOpen(false)}>My Service Posts</Link>
+          </Button>}
 
           {/* Post Job (Primary CTA) */}
           <Button

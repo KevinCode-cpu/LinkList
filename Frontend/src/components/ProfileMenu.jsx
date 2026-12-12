@@ -3,10 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { accountPath, clearSession } from "../lib/session";
+import { useServicePostAccess } from "../lib/servicePostAccess";
 
 export default function ProfileMenu() {
 
     const navigate = useNavigate();
+    const { canViewServicePosts } = useServicePostAccess();
     const go = path => { setOpen(false); navigate(path); };
 
     const [open, setOpen] = useState(false);
@@ -138,7 +140,7 @@ text-lg
                         </button>
                         <button onClick={() => go("/saved-providers")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Saved Providers</button>
                         <button onClick={() => go("/my-requests")} className="w-full text-left px-5 py-4 hover:bg-gray-100">My Callback Requests</button>
-                        <button onClick={() => go("/job-submissions")} className="w-full text-left px-5 py-4 hover:bg-gray-100">My Service Posts</button>
+                        {canViewServicePosts && <button onClick={() => go("/job-submissions")} className="w-full text-left px-5 py-4 hover:bg-gray-100">My Service Posts</button>}
                         <button onClick={() => go("/profile")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Edit Profile</button>
                         <button onClick={async () => {
                             clearSession();

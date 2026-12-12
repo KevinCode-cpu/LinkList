@@ -110,6 +110,7 @@ class OriginalContractTest(unittest.TestCase):
         row = self.client.get(f"/jobs/submissions/{posting_id}", headers=headers).json()
         self.assertEqual(row["status"], "archived")
         self.assertIsNone(row["service_id"])
+        self.assertEqual(self.client.get("/jobs/submissions/eligibility", headers=headers).json(), {"has_service_posts": False})
 
     def test_customer_posts_services_on_same_account_with_admin_review_and_private_callback(self):
         provider_account = self.account("DualRoleProvider", "customer", "")
@@ -128,6 +129,9 @@ class OriginalContractTest(unittest.TestCase):
                    "availability": ["Wed", "Fri"], "languages": ["Hindi", "Bengali"], "identity_type": "pan",
                    "experience_years": 8, "service_radius_km": 23, "workday_start": "09:00", "workday_end": "16:30",
                    "emergency_service": False, "background_consent": True}
+        eligibility = "/jobs/submissions/eligibility"
+        self.assertEqual(self.client.get(eligibility).status_code, 401)
+        self.assertEqual(self.client.get(eligibility, headers=owner).json(), {"has_service_posts": False})
         pdf = b"%PDF-1.4\n% Synthetic proof\n%%EOF\n"
         files = {"identity": ("proof.pdf", pdf, "application/pdf"),
                  "certificate": ("certificate.pdf", pdf, "application/pdf")}
@@ -138,6 +142,8 @@ class OriginalContractTest(unittest.TestCase):
         self.assertEqual(initial.status_code, 201, initial.text)
         first = initial.json()
         self.assertEqual(first["status"], "pending_verification")
+        self.assertEqual(self.client.get(eligibility, headers=owner).json(), {"has_service_posts": True})
+        self.assertEqual(self.client.get(eligibility, headers=customer).json(), {"has_service_posts": False})
         self.assertNotIn("callback_phone", first["details"])
         posting = f"{upload}/{first['id']}"
         self.assertEqual(self.client.post(upload, headers=headers, data={"details": json.dumps(details)}, files=files).json()["id"], first["id"])
