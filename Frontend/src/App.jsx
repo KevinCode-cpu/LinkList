@@ -22,7 +22,6 @@ import ServiceDetailsPage from './pages/ServiceDetailsPage';
 import CategoryProvidersPage from "./pages/CategoryProvidersPage";
 import ProviderDetailPage from "./pages/ProviderDetailPage";
 import ProviderDashboardPage from "./pages/ProviderDashboardPage";
-import ProviderSetupPage from "./pages/ProviderSetupPage";
 import MyRequestsPage from "./pages/MyRequestsPage";
 import SavedProvidersPage from "./pages/SavedProviders";
 import CustomerDashboard from "./pages/CustomerDashboard";
@@ -30,7 +29,6 @@ import AccountPage from "./pages/AccountPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminDocumentPage from "./pages/AdminDocumentPage";
 import MyReviewsPage from "./pages/MyReviewsPage";
-import ProviderVerificationPage from "./pages/ProviderVerificationPage";
 import JobSubmissionsPage from "./pages/JobSubmissionsPage";
 
 function App() {
@@ -49,18 +47,18 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
 
 <Route
     path="/provider-dashboard"
-    element={<ProtectedRoute><ProviderDashboardPage /></ProtectedRoute>}
+    element={<Navigate to="/job-submissions" replace />}
 />
-          <Route path="/provider-setup" element={<ProtectedRoute><ProviderSetupPage /></ProtectedRoute>} />
+          <Route path="/provider-setup" element={<Navigate to="/post-job" replace />} />
           <Route
             path="/post-job"
             element={<ProtectedRoute><PostJobPage /></ProtectedRoute>}
           />
-          <Route path="/provider-verification" element={<ProtectedRoute><ProviderVerificationPage /></ProtectedRoute>} />
+          <Route path="/provider-verification" element={<Navigate to="/post-job" replace />} />
           <Route path="/admin-dashboard" element={<ProtectedRoute admin><AdminDashboardPage /></ProtectedRoute>} />
           <Route path="/admin-document" element={<ProtectedRoute admin><AdminDocumentPage /></ProtectedRoute>} />
           <Route path="/jobs-board" element={<ProtectedRoute><Navigate to="/job-submissions" replace /></ProtectedRoute>} />
-          <Route path="/job-submissions" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
+          <Route path="/job-submissions" element={<ProtectedRoute><ProviderDashboardPage /></ProtectedRoute>} />
           <Route path="/job-submissions/:id" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
           <Route path="/my-reviews" element={<ProtectedRoute><MyReviewsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

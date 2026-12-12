@@ -103,7 +103,7 @@ export default function PostJobPage() {
         response_time_minutes: form.response_time_minutes ? Number(form.response_time_minutes) : null,
         emergency_service: Boolean(form.emergency_service),
       }, files, reference);
-      navigate("/provider-dashboard", { replace: true, state: { submissionId: saved.id } });
+      navigate("/job-submissions", { replace: true, state: { submissionId: saved.id } });
     } catch (err) {
       setError(apiError(err, "Check your job details and attachments and try again."));
     } finally {
@@ -224,8 +224,8 @@ export default function PostJobPage() {
       </form>
       <div className="mt-8 bg-blue-50 rounded-xl p-6">
         <h2 className="font-semibold text-gray-900">What happens next?</h2>
-        <p className="text-sm text-gray-700 mt-2">Track your service in My Submissions. Once approved, it will appear in the live catalogue automatically.</p>
-        <Link className="inline-block text-blue-700 font-semibold mt-3" to="/job-submissions">Track My Submissions</Link>
+        <p className="text-sm text-gray-700 mt-2">Track your service in My Service Posts. Once approved, it will appear in the live catalogue automatically.</p>
+        <Link className="inline-block text-blue-700 font-semibold mt-3" to="/job-submissions">My Service Posts</Link>
       </div>
     </WorkflowPage>
   );

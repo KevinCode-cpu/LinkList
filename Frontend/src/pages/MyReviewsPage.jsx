@@ -17,7 +17,7 @@ export default function MyReviewsPage() {
     return () => controller.abort();
   }, [scope]);
   return (
-    <WorkflowPage title="My Reviews" backTo={scope === "received" ? "/provider-dashboard" : accountPath()}>
+    <WorkflowPage title="My Reviews" backTo={scope === "received" ? "/job-submissions" : accountPath()}>
       <div className="space-y-3">
         {error && <p role="alert">{error}</p>}
         {!reviews && !error && <p role="status">Loading reviews…</p>}

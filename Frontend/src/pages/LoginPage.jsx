@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { LogIn, Mail, Lock, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ import { saveSession } from "../lib/session";
 
 
 const LoginPage = () => {
+  const { state } = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
@@ -209,7 +210,7 @@ Continue with Google
 
             <p className="text-center text-sm text-gray-600">
               Don't have an account?{' '}
-              <Link to="/signup" className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Sign up</Link>
+              <Link to="/signup" state={state} className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Sign up</Link>
             </p>
           </div>
         </motion.div>

@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, Briefcase, CalendarDays, Phone, Star, UserCircle } from "lucide-react";
+import { Briefcase, CalendarDays, Phone, Star, UserCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiError } from "../components/WorkflowPage";
 import { acceptRequest, getProviderRequests, rejectRequest } from "../api/callbacks";
@@ -13,7 +13,6 @@ import { postingStatus } from "../components/PostingDetails";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 const panel = "bg-white rounded-[30px] shadow-lg p-8";
-const heroLink = "bg-white/10 border border-white/20 px-6 py-3 rounded-2xl hover:bg-white/20 transition-all font-semibold";
 const textLink = "inline-flex gap-2 items-center font-semibold text-blue-700 hover:text-blue-900";
 const verificationLabel = {
   approved: "Verified Provider", pending: "Verification Pending", rejected: "Verification Declined", not_submitted: "Verification Required",
@@ -36,7 +35,8 @@ export default function ProviderDashboardPage() {
       owner: owner.value ?? previous.owner, listings: listings.value?.services ?? previous.listings,
       requests: requests.value ?? previous.requests, verification: verification.value ?? previous.verification,
       reviews: reviews.value ?? previous.reviews, submissions: submissions.value ?? previous.submissions,
-      submissionsFailed: submissions.status === "rejected",
+      submissionsFailed: submissions.status === "rejected", listingsFailed: listings.status === "rejected",
+      requestsFailed: requests.status === "rejected",
     }));
   }, []);
   useVisiblePolling(load, refresh);
@@ -50,11 +50,12 @@ export default function ProviderDashboardPage() {
   }
 
   const profile = data.owner?.profile;
-  const verified = data.verification?.status === "approved";
   const pending = data.requests?.filter(request => request.status === "pending");
   const visibleRequests = showHistory ? data.requests : pending;
   const listings = data.listings;
   const drafts = data.submissions?.filter(row => row.kind === "provider" && !row.service_id);
+  const archived = data.submissions?.filter(row => row.status === "archived");
+  const submissionsByListing = new Map(data.submissions?.filter(row => row.service_id).map(row => [row.service_id, row.id]));
 
   return (
     <div className="min-h-screen bg-slate-100 py-8">
@@ -62,22 +63,12 @@ export default function ProviderDashboardPage() {
         <section className="rounded-[32px] bg-gradient-to-br from-indigo-700 via-blue-700 to-slate-900 text-white p-10 shadow-2xl">
           <div className="flex flex-wrap justify-between gap-8">
             <div>
-              <span className="bg-white/15 rounded-full px-4 py-2 text-sm">Serviceman Dashboard</span>
-              <h1 className="text-4xl md:text-5xl font-extrabold mt-6">Welcome, {profile?.business_name || localStorage.getItem("user_name") || "Service Provider"}</h1>
-              <p className="mt-4 text-blue-100">{verificationLabel[data.verification?.status] || "Checking verification…"}</p>
-              <div className="flex flex-wrap gap-4 mt-6">
-                <Link to="/provider-setup" className={heroLink}>{profile ? "Edit Provider Profile" : "Create Provider Profile"}</Link>
-                <Link to="/post-job" className={heroLink}>Post Job</Link>
-                <Link to="/job-submissions" className={heroLink}>My Submissions</Link>
-                {!verified && <Link to="/provider-verification" className={heroLink}>Provider Verification</Link>}
-                <Link to="/account" className={heroLink}>My Customer Account</Link>
-                <a href="#booking-requests" className={heroLink}>View Booking Requests</a>
-              </div>
+              <h1 className="text-4xl md:text-5xl font-extrabold">My Service Posts</h1>
+              {data.verification && <p className="mt-4 text-blue-100">{verificationLabel[data.verification.status]}</p>}
             </div>
             <UserCircle size={98} className="hidden lg:block text-blue-200" />
           </div>
         </section>
-        {state?.verificationSubmitted && <p role="status" className="text-green-700 font-semibold">Your PDF was submitted. You can use your dashboard while it is reviewed.</p>}
         {state?.submissionId && <p role="status" className="text-green-700 font-semibold">Your service was submitted for review. <Link className="underline" to={`/job-submissions/${state.submissionId}`}>Check Submission Status</Link></p>}
         {issue && <p role="alert" className="text-red-600">{issue}</p>}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-5">
@@ -87,36 +78,36 @@ export default function ProviderDashboardPage() {
           ))}
         </div>
         <section className={panel}>
-          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Service Submissions</h2>
-            <Link to="/job-submissions" className={textLink}>All Submissions<ArrowRight size={16} /></Link></div>
+          <h2 className="text-2xl font-bold">Service Submissions</h2>
           <div className="space-y-3 mt-5">
             {data.submissionsFailed && <p role="alert" className="text-red-600">Unable to load service submissions. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
-            {drafts?.length === 0 && <p className="text-gray-600">No service drafts awaiting publication.</p>}
+            {drafts?.length === 0 && <p className="text-gray-600">No service posts awaiting approval.</p>}
             {drafts?.map(row => <div key={row.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
               <div><h3 className="font-semibold">{row.details.title}</h3><p className="text-gray-600">{postingStatus[row.status]}</p></div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Link className={textLink} to={`/job-submissions/${row.id}`}>View Submission</Link>
-
-              </div>
+              <Link className={textLink} to={`/job-submissions/${row.id}`}>View Submission</Link>
             </div>)}
           </div>
         </section>
         <section className={panel}>
-          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Published Services</h2>
-            <Link to="/job-submissions" className={textLink}>Check Service Submissions<ArrowRight size={16} /></Link></div>
+          <h2 className="text-2xl font-bold">Published Services</h2>
           <div className="space-y-3 mt-5">
+            {data.listingsFailed && <p role="alert" className="text-red-600">Unable to load published services. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
             {listings?.length === 0 && <p className="text-gray-600">Your published services will appear here.</p>}
             {listings?.map(listing => <div key={listing.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
               <div><h3 className="font-semibold">{listing.title}</h3><p className="text-gray-600">{listing.district} · {listing.payment_type === "fixed" ? `₹${listing.fixed_price}` : `₹${listing.hourly_rate}/hour`}</p></div>
-              <Link className={textLink} to={`/service/${listing.id}`}>View Listing</Link>
+              <div className="flex flex-wrap items-center gap-4">
+                {submissionsByListing.has(listing.id) && <Link className={textLink} to={`/job-submissions/${submissionsByListing.get(listing.id)}`}>View Details</Link>}
+                <Link className={textLink} to={`/service/${listing.id}`}>View Listing</Link>
+              </div>
             </div>)}
           </div>
         </section>
         <div className="grid xl:grid-cols-2 gap-6">
           <section id="booking-requests" className={`${panel} scroll-mt-24`}>
-            <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Booking Requests</h2>
-              <Button variant="outline" onClick={() => setShowHistory(value => !value)}>{showHistory ? "View Pending" : "View All"}</Button></div>
+            <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">{showHistory ? "Callback Requests" : "Pending Callback Requests"}</h2>
+              {data.requests?.some(request => request.status !== "pending") && <Button variant="outline" onClick={() => setShowHistory(value => !value)}>{showHistory ? "View Pending" : "View History"}</Button>}</div>
             <div className="space-y-3 mt-5">
+              {data.requestsFailed && <p role="alert" className="text-red-600">Unable to load callback requests. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
               {visibleRequests?.length === 0 && <p className="text-gray-600">No callback requests to show.</p>}
               {visibleRequests?.map(request => <div key={request.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
                 <div><h3 className="font-semibold">{request.customer_name}</h3><p className="text-gray-600">Callback request · {request.requested_time} · {request.status}</p></div>
@@ -135,7 +126,7 @@ export default function ProviderDashboardPage() {
               </div>)}
             </div>
           </section>
-          <section className={panel}>
+          {listings?.length > 0 && profile && <section className={panel}>
             <h2 className="text-2xl font-bold">Availability</h2>
             <p className="text-gray-600 mt-3">{profile ? (profile.is_available ? "Accepting callback requests" : "Unavailable for new callbacks") : "Create your profile to set availability."}</p>
             {profile && <Button className="mt-4" disabled={busy} onClick={() => perform(async () => {
@@ -144,8 +135,14 @@ export default function ProviderDashboardPage() {
               setRefresh(value => value + 1);
             })}>{profile.is_available ? "Set Unavailable" : "Set Available"}</Button>}
             <div className="mt-6 flex flex-wrap gap-4"><Link className={textLink} to="/my-reviews?scope=received">Read Customer Reviews</Link></div>
-          </section>
+          </section>}
         </div>
+        {archived?.length > 0 && <details className={panel}>
+          <summary className="cursor-pointer text-xl font-bold">Archived Posts</summary>
+          <ul className="space-y-3 mt-4">
+            {archived.map(row => <li key={row.id}><Link className={textLink} to={`/job-submissions/${row.id}`}>{row.details.title}</Link></li>)}
+          </ul>
+        </details>}
       </div>
     </div>
   );

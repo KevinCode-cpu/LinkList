@@ -6,12 +6,6 @@ export async function getVerification(signal) {
   return (await API.get("/verification/me", { signal })).data;
 }
 
-export async function submitVerification(file, documentType) {
-  return (await API.post("/verification/submit", file, {
-    headers: { "Content-Type": "application/pdf" }, params: { document_type: documentType },
-  })).data;
-}
-
 export async function getReviewQueue(status, signal) {
   return (await API.get("/admin/verifications", { signal, params: { status } })).data;
 }

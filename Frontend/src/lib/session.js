@@ -53,7 +53,7 @@ export function useAccessToken() {
 
 export function accountPath(role = localStorage.getItem("user_role") || localStorage.getItem("role")) {
   if (localStorage.getItem("is_admin") === "true") return "/admin-dashboard";
-  return role === "provider" ? "/provider-dashboard" : "/account";
+  return role === "provider" ? "/job-submissions" : "/account";
 }
 
 export function sessionDestination(from, role) {

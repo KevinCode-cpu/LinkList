@@ -14,10 +14,6 @@ export async function getProviderProfile(signal) {
     return (await API.get("/provider-profile/me", { signal })).data;
 }
 
-export async function saveProviderProfile(data) {
-    return (await API.put("/provider-profile/me", data)).data;
-}
-
 export async function setProviderAvailability(available) {
     return (await API.patch("/provider-profile/availability", null, { params: { available } })).data;
 }

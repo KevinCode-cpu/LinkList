@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { saveSession } from "../lib/session";
 
 const SignupPage = () => {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [params] = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
@@ -73,12 +74,12 @@ const SignupPage = () => {
           saveSession(await loginUser(credentials));
           return;
         } catch {
-          alert("Your provider account is ready. Sign in to set up your profile.");
+          alert("Your account is ready. Sign in to continue.");
         }
       } else {
         alert("Signup successful");
       }
-      navigate("/login", { replace: true });
+      navigate("/login", { replace: true, state });
     } catch (error) {
       const detail = error.response?.data?.detail;
       alert(typeof detail === "string" ? detail : "Unable to create your account.");
@@ -306,7 +307,7 @@ Continue with Google
             {/* Login Link */}
             <p className="text-center text-sm text-gray-600">
               Already have an account?{' '}
-              <Link to="/login" className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+              <Link to="/login" state={state} className="font-semibold text-blue-600 hover:text-blue-700 transition-colors">
                 Login
               </Link>
             </p>
