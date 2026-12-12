@@ -10,12 +10,13 @@ export async function getReviewQueue(status, signal) {
   return (await API.get("/admin/verifications", { signal, params: { status } })).data;
 }
 
-export function verificationPreviewPath(row, file) {
+export function verificationPreviewPath(row, file, fromListings = false) {
   const params = new URLSearchParams({ provider: row.provider_id, revision: row.revision });
   if (file) {
     params.set("posting", file.posting_id);
     params.set("kind", file.kind);
   }
+  if (fromListings) params.set("from", "listings");
   return `/admin-document?${params}`;
 }
 

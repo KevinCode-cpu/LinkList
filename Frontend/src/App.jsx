@@ -57,6 +57,7 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
           <Route path="/provider-verification" element={<Navigate to="/post-job" replace />} />
           <Route path="/admin-dashboard" element={<ProtectedRoute admin><AdminDashboardPage /></ProtectedRoute>} />
           <Route path="/admin-document" element={<ProtectedRoute admin><AdminDocumentPage /></ProtectedRoute>} />
+          <Route path="/submission-document" element={<ProtectedRoute><AdminDocumentPage owner /></ProtectedRoute>} />
           <Route path="/jobs-board" element={<ProtectedRoute><Navigate to="/job-submissions" replace /></ProtectedRoute>} />
           <Route path="/job-submissions" element={<ProtectedRoute><ProviderDashboardPage /></ProtectedRoute>} />
           <Route path="/job-submissions/:id" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />

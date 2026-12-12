@@ -146,10 +146,19 @@ class OriginalContractTest(unittest.TestCase):
         approve = f"/admin/service-postings/{first['id']}"
         self.assertEqual(self.client.put(approve, headers=owner, json={"decision": "approve"}).status_code, 403)
         self.assertEqual(self.client.put(approve, headers=admin, json={"decision": "approve"}).status_code, 403)
+        self.assertEqual(self.client.get("/admin/service-postings", headers=owner).status_code, 403)
+        listed = next(item for item in self.client.get("/admin/service-postings", headers=admin).json() if item["id"] == first["id"])
+        identity = listed["identity_review"]
+        self.assertEqual((identity["provider_id"], identity["matches_listing"]), (provider_id, True))
+        self.assertEqual(self.client.get(approve + "/files/certificate", headers=owner).status_code, 403)
+        self.assertEqual(self.client.get(approve + "/files/certificate", headers=admin).content, pdf)
+        self.assertEqual(self.client.get(posting + "/files/certificate", headers=customer).status_code, 404)
+        self.assertEqual(self.client.get(posting + "/files/certificate", headers=owner).content, pdf)
 
         row = next(item for item in self.client.get("/admin/verifications", headers=admin).json() if item["provider_id"] == provider_id)
         self.assertEqual([offer["id"] for offer in row["offers"]], [first["id"]])
         revision = {"revision": row["revision"]}
+        self.assertEqual(identity["revision"], revision["revision"])
         self.assertEqual(self.client.get(document, headers=customer, params=revision).status_code, 403)
         self.assertEqual(self.client.get(document, headers=admin, params=revision).content, pdf)
         result = self.client.put(f"/admin/verifications/{provider_id}", headers=admin,

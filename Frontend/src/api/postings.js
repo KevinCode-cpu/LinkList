@@ -1,5 +1,4 @@
 import API from "./api";
-import { downloadAttachment } from "../lib/downloadAttachment";
 
 export async function submitPosting(details, files, reference) {
   const body = new FormData();
@@ -22,7 +21,12 @@ export async function reviewServiceSubmission(id, decision, note) {
   return (await API.put(`/admin/service-postings/${id}`, { decision, note })).data;
 }
 
-export async function downloadPostingFile(id, kind, admin = false) {
+export function postingPreviewPath(id, kind, admin = false) {
+  const params = new URLSearchParams({ posting: id, kind });
+  return `${admin ? "/admin-document" : "/submission-document"}?${params}`;
+}
+
+export function getPostingFile(id, kind, admin, signal) {
   const root = admin ? "/admin/service-postings" : "/jobs/submissions";
-  downloadAttachment(await API.get(`${root}/${id}/files/${kind}`, { responseType: "blob" }));
+  return API.get(`${root}/${id}/files/${kind}`, { responseType: "arraybuffer", signal });
 }

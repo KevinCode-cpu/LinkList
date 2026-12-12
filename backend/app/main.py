@@ -86,7 +86,7 @@ frontend_dist = Path(__file__).resolve().parents[2] / "Frontend" / "dist"
 frontend_index = frontend_dist / "index.html"
 frontend_pages = {
     "account", "login", "signup", "provider-dashboard", "provider-setup", "post-job", "profile",
-    "provider-verification", "admin-dashboard", "admin-document", "jobs-board", "my-reviews", "job-submissions",
+    "provider-verification", "admin-dashboard", "admin-document", "submission-document", "jobs-board", "my-reviews", "job-submissions",
     "my-requests", "saved-providers", "customer-dashboard", "home-daily-life",
     "event-occasion", "transport-logistics", "construction-labour", "rental-resources",
     "commercial-business", "rural-semi-urban", "personal-care", "utility-government",

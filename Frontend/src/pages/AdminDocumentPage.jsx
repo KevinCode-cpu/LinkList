@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import WorkflowPage from "../components/WorkflowPage";
 import { fileLabels } from "../components/PostingDetails";
+import { getPostingFile } from "../api/postings";
 import { getVerificationFile, verificationPreviewChannel } from "../api/verification";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
@@ -54,7 +55,7 @@ function PdfPreview({ document, onViewed }) {
   </>;
 }
 
-function VerificationPreview({ search }) {
+function DocumentPreview({ search, owner }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const hasAnnounced = useRef(false);
@@ -63,8 +64,16 @@ function VerificationPreview({ search }) {
   const revision = params.get("revision");
   const posting = params.get("posting");
   const kind = params.get("kind");
-  const valid = /^[1-9]\d*$/.test(provider || "") && /^[a-f0-9]{32}$/.test(revision || "")
-    && (kind ? ["photo", "certificate"].includes(kind) && /^[1-9]\d*$/.test(posting || "") : !posting);
+  const verification = !owner && Boolean(provider || revision);
+  const postingFile = /^[1-9]\d*$/.test(posting || "") && Object.hasOwn(fileLabels, kind);
+  const valid = verification
+    ? /^[1-9]\d*$/.test(provider || "") && /^[a-f0-9]{32}$/.test(revision || "")
+      && (kind ? postingFile && kind !== "identity" : !posting)
+    : postingFile && !provider && !revision;
+  const fromListings = !verification || params.get("from") === "listings";
+  const backTo = owner ? (valid ? `/job-submissions/${posting}` : "/job-submissions")
+    : `/admin-dashboard?tab=${fromListings ? "services" : "providers"}`;
+  const backLabel = owner ? "Back to Submission" : fromListings ? "Back to Service Listings" : "Back to Provider IDs";
 
   useEffect(() => {
     if (!valid) return;
@@ -72,7 +81,9 @@ function VerificationPreview({ search }) {
     let pdfLoading;
     let imageUrl;
     async function load() {
-      const { data, headers } = await getVerificationFile({ provider, revision, posting, kind }, controller.signal);
+      const { data, headers } = await (verification
+        ? getVerificationFile({ provider, revision, posting, kind }, controller.signal)
+        : getPostingFile(posting, kind, !owner, controller.signal));
       const type = headers["content-type"]?.split(";")[0];
       if (type === "application/pdf") {
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -101,17 +112,17 @@ function VerificationPreview({ search }) {
       pdfLoading?.destroy().catch(() => {});
       if (imageUrl) URL.revokeObjectURL(imageUrl);
     };
-  }, [provider, revision, posting, kind, valid]);
+  }, [provider, revision, posting, kind, valid, verification, owner]);
 
   const markViewed = useCallback(() => {
-    if (kind || hasAnnounced.current) return;
+    if (!verification || kind || hasAnnounced.current) return;
     const channel = new BroadcastChannel(verificationPreviewChannel);
     channel.postMessage({ provider, revision });
     channel.close();
     hasAnnounced.current = true;
-  }, [kind, provider, revision]);
+  }, [kind, provider, revision, verification]);
 
-  return <WorkflowPage title={kind ? fileLabels[kind] || "Document Preview" : "ID Proof"} backTo="/admin-dashboard?tab=providers" backLabel="Back to Provider IDs">
+  return <WorkflowPage title={kind ? fileLabels[kind] || "Document Preview" : "ID Proof"} backTo={backTo} backLabel={backLabel}>
     <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8">
       {!valid ? <p role="alert">Invalid document link.</p> : error ? <p role="alert" className="text-red-600">{error}</p>
         : preview?.document ? <PdfPreview document={preview.document} onViewed={markViewed} />
@@ -122,7 +133,7 @@ function VerificationPreview({ search }) {
   </WorkflowPage>;
 }
 
-export default function AdminDocumentPage() {
+export default function AdminDocumentPage({ owner = false }) {
   const { search } = useLocation();
-  return <VerificationPreview key={search} search={search} />;
+  return <DocumentPreview key={search} search={search} owner={owner} />;
 }

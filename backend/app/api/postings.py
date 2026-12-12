@@ -196,7 +196,11 @@ def service_reviews(response: Response, _admin: User = Depends(require_admin), d
         .where(Posting.kind == "provider").order_by(Posting.id.desc())).all()
     documents = attachment_info(db, [posting.id for posting, _, _ in rows])
     response.headers.update(PRIVATE_HEADERS)
-    return [{**posting_summary(posting, verification), "name": name, "documents": documents.get(posting.id, [])}
+    return [{**posting_summary(posting, verification), "name": name, "documents": documents.get(posting.id, []),
+             "identity_review": ({"provider_id": verification.provider_id, "revision": verification.revision,
+                                  "document_type": verification.document_type,
+                                  "matches_listing": posting.verification_revision == verification.revision}
+                                 if verification and verification.status == "pending" else None)}
             for posting, name, verification in rows]
 
 

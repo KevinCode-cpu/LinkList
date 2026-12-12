@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import WorkflowPage, { apiError, selectClass } from "../components/WorkflowPage";
-import { decideVerification, getReviewQueue, verificationPreviewChannel, verificationPreviewPath } from "../api/verification";
+import { decideVerification, getReviewQueue, verificationPreviewPath } from "../api/verification";
+import { useVerificationPreview } from "../lib/useVerificationPreview";
 import AdminServiceReview from "../components/AdminServiceReview";
 import PostingDetails, { fileLabels } from "../components/PostingDetails";
 
@@ -16,7 +17,7 @@ export default function AdminDashboardPage() {
   const [revision, setRevision] = useState(0);
   const [errors, setErrors] = useState("");
   const [reasons, setReasons] = useState({});
-  const [viewed, setViewed] = useState({});
+  const hasViewed = useVerificationPreview();
   const [busy, setBusy] = useState(null);
 
   useEffect(() => {
@@ -28,16 +29,6 @@ export default function AdminDashboardPage() {
     });
     return () => controller.abort();
   }, [providerTab, status, revision]);
-
-  useEffect(() => {
-    if (!providerTab) return;
-    const channel = new BroadcastChannel(verificationPreviewChannel);
-    channel.onmessage = ({ data }) => {
-      if (typeof data?.revision !== "string" || !/^[a-f0-9]{32}$/.test(data.revision)) return;
-      setViewed(previous => ({ ...previous, [data.revision]: data.provider }));
-    };
-    return () => channel.close();
-  }, [providerTab]);
 
   async function run(row, action) {
     setBusy(row.provider_id);
@@ -91,9 +82,11 @@ export default function AdminDashboardPage() {
                   {row.supporting_files.map(file => <Button key={`${file.posting_id}-${file.kind}`} variant="outline" asChild>
                     <Link to={verificationPreviewPath(row, file)} target="_blank" rel="noopener noreferrer">View {fileLabels[file.kind]}</Link>
                   </Button>)}
-                  {row.document_type !== "sample" && <Button disabled={busy !== null || viewed[row.revision] !== String(row.provider_id)} onClick={() => run(row, "approved")}>{row.offers?.length ? "Approve ID and Publish Services" : "Approve ID"}</Button>}
+                  <Button disabled={busy !== null || row.document_type === "sample" || !hasViewed(row)} onClick={() => run(row, "approved")}>{row.offers?.length ? "Approve ID and Publish Services" : "Approve ID"}</Button>
                   <Button variant="outline" disabled={busy !== null} onClick={() => run(row, "rejected")}>Decline</Button>
                 </div>
+                {row.document_type === "sample" ? <p className="text-sm text-gray-600">A government ID is required for approval. This submission contains a sample PDF.</p>
+                  : !hasViewed(row) && <p className="text-sm text-gray-600">Open the ID proof to enable approval.</p>}
               </>
             )}
           </article>

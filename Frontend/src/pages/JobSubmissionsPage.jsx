@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import WorkflowPage, { apiError } from "../components/WorkflowPage";
 import PostingDetails, { fileLabels, postingStatus } from "../components/PostingDetails";
-import { downloadPostingFile, getSubmissions } from "../api/postings";
+import { getSubmissions, postingPreviewPath } from "../api/postings";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 export default function JobSubmissionsPage() {
@@ -11,8 +11,6 @@ export default function JobSubmissionsPage() {
   const [result, setResult] = useState(null);
   const [version, setVersion] = useState(0);
   const [loadIssue, setLoadIssue] = useState("");
-  const [actionIssue, setActionIssue] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async signal => {
     try {
@@ -26,24 +24,15 @@ export default function JobSubmissionsPage() {
   }, [id]);
   useVisiblePolling(load, version);
 
-  async function run(action) {
-    setActionIssue("");
-    setBusy(true);
-    try { await action(); }
-    catch (err) { setActionIssue(apiError(err, "Unable to complete that action.")); }
-    finally { setBusy(false); }
-  }
-
   const row = result?.id === id ? result?.value : null;
-  const issue = actionIssue || loadIssue;
   return (
     <WorkflowPage title="Submission Details" backTo="/job-submissions" backLabel="Back to My Service Posts">
       <div className="space-y-4">
         <div className="flex flex-wrap gap-4 items-center">
           <Button variant="outline" onClick={() => setVersion(value => value + 1)}>Refresh Status</Button>
         </div>
-        {issue && <p role="alert" className="text-red-600">{issue}</p>}
-        {!row && !issue && <p role="status">Loading your submission…</p>}
+        {loadIssue && <p role="alert" className="text-red-600">{loadIssue}</p>}
+        {!row && !loadIssue && <p role="status">Loading your submission…</p>}
         {row && <article className="bg-white rounded-2xl shadow p-6 space-y-4">
           <div className="flex flex-wrap gap-3 justify-between">
             <h2 className="text-xl font-bold">{row.details.title}</h2>
@@ -55,7 +44,9 @@ export default function JobSubmissionsPage() {
             {row.documents.length > 0 && <div className="space-y-2">
               <h3 className="font-semibold">Submitted Attachments</h3>
               {row.documents.map(file => <div key={file.kind}>
-                {file.available ? <Button variant="outline" disabled={busy} onClick={() => run(() => downloadPostingFile(row.id, file.kind))}>Download {fileLabels[file.kind]}</Button>
+                {file.available ? <Button variant="outline" asChild>
+                  <Link to={postingPreviewPath(row.id, file.kind)} target="_blank" rel="noopener noreferrer">View {fileLabels[file.kind]}</Link>
+                </Button>
                   : <p className="text-sm text-gray-600">{fileLabels[file.kind]} was removed after review.</p>}
               </div>)}
             </div>}
