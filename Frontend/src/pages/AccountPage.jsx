@@ -500,7 +500,7 @@ Signed in as
 
         <div
 
-            onClick={() => navigate("/jobs-board")}
+            onClick={() => navigate("/job-submissions")}
 
             className="
             group
@@ -554,19 +554,19 @@ Signed in as
 
             <h3 className="text-xl font-bold mt-6">
 
-                My Bookings
+                My Service Posts
 
             </h3>
 
             <p className="text-5xl font-bold text-blue-600 mt-4">
 
-                {dashboard.bookings}
+                {dashboard?.jobs_posted || 0}
 
             </p>
 
             <p className="text-gray-500 mt-4 leading-7">
 
-                Track upcoming and completed services.
+                Track your service offers through review and publication.
 
             </p>
 
@@ -1062,27 +1062,27 @@ font-bold
 "
 >
 
-Recent Jobs and Bookings
+Recent Service Posts
 
 </h2>
 
 <p className="text-gray-500 mt-2">
 
-Track approvals and applications for your latest posts.
+Track review and publication of the services you offer.
 
 </p>
 
 </div>
 
 <button
-onClick={() => navigate("/jobs-board")}
+onClick={() => navigate("/job-submissions")}
 className="
 text-blue-600
 font-semibold
 "
 >
 
-View My Jobs
+View My Service Posts
 
 </button>
 
@@ -1090,11 +1090,11 @@ View My Jobs
 
 <div className="mt-8 space-y-4">
 {dashboard?.recent_jobs?.length ? dashboard.recent_jobs.map(job => (
-  <button key={job.id} onClick={() => navigate(`/jobs-board?job=${job.id}`)} className="w-full text-left rounded-2xl bg-slate-50 hover:bg-blue-50 p-5">
-    <span className="block font-semibold">{job.title || "Service booking"}</span>
+  <button key={job.id} onClick={() => navigate(`/job-submissions/${job.id}`)} className="w-full text-left rounded-2xl bg-slate-50 hover:bg-blue-50 p-5">
+    <span className="block font-semibold">{job.title || "Service offer"}</span>
     <span className="text-sm text-gray-600 capitalize">{postingStatus[job.status] || job.status}</span>
   </button>
-)) : <p className="text-gray-600">Your posted jobs and bookings will appear here.</p>}
+)) : <p className="text-gray-600">Your service posts will appear here.</p>}
 </div>
 </div>
 </div>

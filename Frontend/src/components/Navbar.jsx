@@ -14,7 +14,6 @@ const Navbar = () => {
  const isLoggedIn = Boolean(useAccessToken());
  const district = useDistrict();
  const [locationOpen, setLocationOpen] = useState(false);
- const provider = isLoggedIn && localStorage.getItem("user_role") === "provider";
   
 
   useEffect(() => {
@@ -111,7 +110,7 @@ const Navbar = () => {
   onClick={() => navigate('/post-job')}
   className="bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-md hover:shadow-lg"
 >
-  {provider ? "Publish a Service" : "Post Job"}
+  Post Job
 </Button>
 
         </div>
@@ -183,7 +182,7 @@ const Navbar = () => {
             onClick={() => { setIsMobileMenuOpen(false); navigate('/post-job'); }}
             className="w-full h-12 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-md hover:shadow-lg transition-all duration-200"
           >
-            {provider ? "Publish a Service" : "Post Job"}
+            Post Job
           </Button>
 
         </div>

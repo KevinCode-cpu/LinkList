@@ -92,7 +92,6 @@ def list_provider_cards(category: str, service_key: str | None = None, db: Sessi
     rows = db.execute(select(Service, ProviderProfile, User).join(
         User, User.id == Service.provider_id,
     ).join(ProviderProfile, ProviderProfile.id == profile_id).where(
-        User.role == "provider",
         func.lower(func.trim(Service.category)).in_(categories),
     ).order_by(func.coalesce(Service.average_rating, 0).desc(), Service.id))
     return [
@@ -130,7 +129,6 @@ def match_providers(
         .where(
             func.lower(func.trim(Service.category)).in_(categories),
             func.lower(func.trim(Service.district)) == district.strip().lower(),
-            User.role == "provider",
             User.is_available.is_(True),
             User.phone.is_not(None),
             User.phone != "",
@@ -174,6 +172,8 @@ def get_provider_details(
     services = db.query(Service).filter(
         Service.provider_id == provider_id
     ).all()
+    if not services:
+        return {"message": "Provider not found", "profile": None, "services": []}
     details = dict(db.execute(select(Posting.service_id, Posting.details).where(
         Posting.service_id.in_([service.id for service in services]),
     )).all())

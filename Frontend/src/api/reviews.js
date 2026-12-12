@@ -1,7 +1,7 @@
 import API from "./api";
 
-export async function getMyReviews(signal) {
-  return (await API.get("/reviews/mine", { signal })).data;
+export async function getMyReviews(signal, scope) {
+  return (await API.get("/reviews/mine", { signal, params: { scope } })).data;
 }
 
 export const getReviews = async (serviceId) => {

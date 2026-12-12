@@ -10,7 +10,7 @@ from app.models.service import Service
 from app.schemas.service import ServiceCreate
 from app.services.callback_contact import provider_contact_number
 from app.services.catalog import SERVICES, canonical_service_key
-from app.services.provider_account import lock_provider, provider_profile_for, require_provider
+from app.services.provider_account import provider_profile_for
 
 router = APIRouter(prefix="/services", tags=["Services"])
 
@@ -44,19 +44,12 @@ def stage_service(db: Session, user: User, service: ServiceCreate, *, reuse_iden
     return service_id
 
 
-@router.post("/create")
-def create_service(service: ServiceCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    service_id = stage_service(db, lock_provider(db, current_user), service)
-    db.commit()
-    return {"id": service_id, "message": "Service published successfully"}
-
-
 @router.get("/provider-dashboard")
 def provider_dashboard(
     response: Response, provider_id: int | None = None, current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = require_provider(current_user)
+    user = current_user
     if provider_id is not None and provider_id != user.id:
         raise HTTPException(403, "You can only view your own listings here")
     response.headers["Cache-Control"] = "private, no-store"

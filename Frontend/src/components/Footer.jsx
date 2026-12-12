@@ -4,7 +4,6 @@ import { Facebook, Twitter, Instagram, Linkedin, Mail, Phone, MapPin, Briefcase 
 import { categories } from '@/data/categoriesData';
 
 const Footer = () => {
-  const provider = localStorage.getItem("user_role") === "provider";
   const support = "mailto:support@LinkList.in";
   return (
     <footer className="bg-gradient-to-br from-gray-900 via-slate-900 to-gray-800 text-white pt-16 pb-8">
@@ -72,7 +71,7 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <Link to={provider ? "/provider-dashboard" : "/signup?role=provider"} className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
+                <Link to="/post-job" className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
                   Join as Professional
                 </Link>
               </li>

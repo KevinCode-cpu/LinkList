@@ -1,9 +1,9 @@
 import React from "react";
 
 export const postingStatus = {
-  pending_review: "Pending Review", open: "Open for Applications", review_declined: "Review Declined",
+  pending_review: "Pending Review", archived: "Archived", review_declined: "Review Declined",
   pending_verification: "Pending Verification", verification_declined: "Verification Declined",
-  ready_to_publish: "Ready to Publish", published: "Published", assigned: "Assigned",
+  published: "Published", assigned: "Assigned",
   cancelled: "Cancelled", completed: "Completed",
 };
 

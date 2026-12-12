@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_db
 from app.core.dependencies import get_current_user
 from app.models.callback_request import CallbackRequest
+from app.models.service import Service
 from app.models.user import User
 from app.services.callback_contact import provider_contact_number
 
@@ -16,12 +17,13 @@ def create_callback_request(
     provider_id: int, requested_time: str,
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    if current_user.role != "customer":
-        raise HTTPException(403, "Only customers can request callbacks")
+    if current_user.id == provider_id:
+        raise HTTPException(422, "Choose another provider to request a callback")
     requested_time = requested_time.strip()
     if not requested_time or len(requested_time) > 100:
         raise HTTPException(422, "Enter a preferred callback time")
-    provider = db.scalar(select(User).where(User.id == provider_id, User.role == "provider").with_for_update())
+    published = select(Service.id).where(Service.provider_id == User.id).exists()
+    provider = db.scalar(select(User).where(User.id == provider_id, (User.role == "provider") | published).with_for_update())
     if provider is None:
         raise HTTPException(404, "Provider not found")
     if not provider.is_available:
@@ -38,8 +40,6 @@ def create_callback_request(
 
 @router.get("/provider")
 def provider_requests(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if current_user.role != "provider":
-        raise HTTPException(403, "Only providers can view incoming callback requests")
     response.headers["Cache-Control"] = "private, no-store"
     rows = db.execute(select(CallbackRequest, User.full_name).outerjoin(
         User, User.id == CallbackRequest.customer_id,
@@ -58,7 +58,7 @@ def provider_requests(response: Response, current_user: User = Depends(get_curre
 
 def decide(request_id: int, status: str, provider: User, db: Session):
     request = db.get(CallbackRequest, request_id)
-    if request is None or request.provider_id != provider.id or provider.role != "provider":
+    if request is None or request.provider_id != provider.id:
         raise HTTPException(404, "Request not found")
     if request.status == status:
         return {"message": f"Request {status}"}
@@ -91,7 +91,7 @@ def reject_request(request_id: int, current_user: User = Depends(get_current_use
 def my_requests(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
     shared_phone = case((
-        (CallbackRequest.status == "accepted") & (User.role == "provider"),
+        CallbackRequest.status == "accepted",
         provider_contact_number(),
     ))
     rows = db.execute(select(CallbackRequest, User.full_name, shared_phone).outerjoin(
@@ -100,7 +100,7 @@ def my_requests(response: Response, current_user: User = Depends(get_current_use
     return [
         {
             "id": req.id, "requested_time": req.requested_time, "status": req.status,
-            "provider_name": name or "Provider", "phone": phone if current_user.role == "customer" else None,
+            "provider_name": name or "Provider", "phone": phone,
         }
         for req, name, phone in rows
     ]

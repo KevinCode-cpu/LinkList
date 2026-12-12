@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import WorkflowPage, { apiError, selectClass } from "../components/WorkflowPage";
 import { submitPosting } from "../api/postings";
+import { getProviderProfile } from "../api/profile";
 import { getVerification } from "../api/verification";
 import { allServices, categories } from "../data/categoriesData";
 
@@ -32,22 +33,30 @@ function Field({ label, name, value, onChange, required, ...props }) {
 
 export default function PostJobPage() {
   const navigate = useNavigate();
-  const provider = localStorage.getItem("user_role") === "provider";
+
   const [form, setForm] = useState({ payment_type: "fixed", availability: [], languages: [], background_consent: false });
   const [files, setFiles] = useState({});
+  const [owner, setOwner] = useState(null);
   const [verification, setVerification] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [reference] = useState(() => window.crypto.randomUUID());
 
   useEffect(() => {
-    if (!provider) return;
     const controller = new AbortController();
-    getVerification(controller.signal).then(setVerification).catch(err => {
-      if (!controller.signal.aborted) setError(apiError(err, "Unable to check the provider verification status."));
+    Promise.all([getVerification(controller.signal), getProviderProfile(controller.signal)]).then(([proof, profile]) => {
+      if (controller.signal.aborted) return;
+      setVerification(proof);
+      setOwner(profile);
+      setForm(previous => ({ ...previous,
+        business_name: previous.business_name ?? profile.profile?.business_name ?? localStorage.getItem("user_name") ?? "",
+        callback_phone: previous.callback_phone ?? profile.phone ?? "",
+      }));
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(apiError(err, "Unable to load your service profile. Reload this page to retry."));
     });
     return () => controller.abort();
-  }, [provider]);
+  }, []);
 
   function update(name, value) {
     setForm(previous => ({ ...previous, [name]: value }));
@@ -70,9 +79,9 @@ export default function PostJobPage() {
     setError("");
   }
 
-  const existingProof = provider && (verification?.status === "approved"
+  const existingProof = (verification?.status === "approved"
     || (verification?.status === "pending" && verification.document_type !== "sample"));
-  const needProof = provider && ["not_submitted", "rejected"].includes(verification?.status);
+  const needProof = !existingProof;
 
   async function submit(event) {
     event.preventDefault();
@@ -92,10 +101,9 @@ export default function PostJobPage() {
         service_radius_km: form.service_radius_km ? Number(form.service_radius_km) : null,
         workday_start: form.workday_start || null, workday_end: form.workday_end || null,
         response_time_minutes: form.response_time_minutes ? Number(form.response_time_minutes) : null,
-        emergency_service: provider ? Boolean(form.emergency_service) : null,
+        emergency_service: Boolean(form.emergency_service),
       }, files, reference);
-      if (provider) navigate("/provider-dashboard", { replace: true, state: { submissionId: saved.id } });
-      else navigate(`/job-submissions/${saved.id}`, { replace: true });
+      navigate("/provider-dashboard", { replace: true, state: { submissionId: saved.id } });
     } catch (err) {
       setError(apiError(err, "Check your job details and attachments and try again."));
     } finally {
@@ -104,22 +112,28 @@ export default function PostJobPage() {
   }
 
   return (
-    <WorkflowPage title={provider ? "Post a Service" : "Post a Job"}
-      description={provider ? "Add your service details, availability, and verification documents." : "Share the full job requirements for review."}
-      backTo={provider ? "/provider-dashboard" : "/"} backLabel={provider ? "Back to Dashboard" : "Back to Home"}>
+    <WorkflowPage title="Post Job" description="Offer a service from your LinkList account."
+      backTo="/account" backLabel="Back to My Account">
       <form className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 space-y-6" onSubmit={submit}>
-        <Field label={provider ? "Service Title" : "Job Title"} name="title" value={form.title} onChange={change} required minLength={3} maxLength={100} placeholder="e.g. Electrician for home wiring" />
+        <Field label="Service Title" name="title" value={form.title} onChange={change} required minLength={3} maxLength={100} placeholder="e.g. Electrician for home wiring" />
         <div className="space-y-2">
           <Label htmlFor="category">Service Category <span className="text-red-500">*</span></Label>
           <select id="category" name="category" value={form.category || ""} onChange={change} className={selectClass} required>
             <option value="">Select a category</option>
             {categories.map(group => <optgroup key={group.id} label={group.name}>
               {allServices.filter(service => service.categoryId === group.id).map(service => (
-                <option key={service.id} value={provider ? service.imageKey : service.name}>{service.name}</option>
+                <option key={service.id} value={service.imageKey}>{service.name}</option>
               ))}
             </optgroup>)}
           </select>
         </div>
+        <section className="space-y-4">
+          {!owner?.profile?.business_name && <Field label="Business or Display Name" name="business_name" value={form.business_name}
+            onChange={change} required minLength={2} maxLength={100} />}
+          <Field label="Callback Phone Number" name="callback_phone" value={form.callback_phone}
+            onChange={change} required type="tel" maxLength={30} aria-describedby="callback-privacy" />
+          <p id="callback-privacy" className="text-sm text-gray-600">Customers see your number after you accept their callback request.</p>
+        </section>
         <section className="space-y-4">
           <h2 className="font-semibold text-gray-900">Detailed Location</h2>
           <Field label="Locality" name="locality" value={form.locality} onChange={change} required maxLength={100} />
@@ -133,19 +147,17 @@ export default function PostJobPage() {
         </section>
         <Checkboxes label="Availability / Working Days" values={days} selected={form.availability} onChange={value => toggle("availability", value)} />
         <section className="space-y-4">
-          <h2 className="font-semibold text-gray-900">{provider ? "Service Coverage and Hours" : "Preferred Coverage and Hours"}</h2>
-          <Field label={provider ? "Service Radius (km)" : "Preferred Service Radius (km)"} name="service_radius_km"
-            value={form.service_radius_km} onChange={change} type="number" min={1} max={500} step={1} required={provider} />
+          <h2 className="font-semibold text-gray-900">Service Coverage and Hours</h2>
+          <Field label="Service Radius (km)" name="service_radius_km"
+            value={form.service_radius_km} onChange={change} type="number" min={1} max={500} step={1} required />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Working Hours From" name="workday_start" value={form.workday_start} onChange={change} type="time" />
             <Field label="Working Hours Until" name="workday_end" value={form.workday_end} onChange={change} type="time" />
           </div>
-          {provider && <>
-            <Field label="Typical Response Time (minutes)" name="response_time_minutes" value={form.response_time_minutes}
-              onChange={change} type="number" min={1} max={10080} step={1} />
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.emergency_service)}
-              onChange={event => update("emergency_service", event.target.checked)} />Offer emergency service</label>
-          </>}
+          <Field label="Typical Response Time (minutes)" name="response_time_minutes" value={form.response_time_minutes}
+            onChange={change} type="number" min={1} max={10080} step={1} />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.emergency_service)}
+            onChange={event => update("emergency_service", event.target.checked)} />Offer emergency service</label>
         </section>
         <section className="space-y-4">
           <h2 className="font-semibold text-gray-900">Identity Verification</h2>
@@ -161,7 +173,7 @@ export default function PostJobPage() {
               <Label htmlFor="identity-file">Government ID or Sample PDF</Label>
               <Input id="identity-file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => upload("identity", event)} />
             </div>
-            <p className="text-sm text-gray-600">Use a sample PDF for testing. An admin reviews actual ID proof before a provider can publish.</p>
+            <p className="text-sm text-gray-600">Use a sample PDF for testing. An admin reviews government ID proof before your listing can go live.</p>
           </>}
         </section>
         <div className="space-y-2">
@@ -194,8 +206,8 @@ export default function PostJobPage() {
         </fieldset>
         <Checkboxes label="Languages Spoken" values={languages} selected={form.languages} onChange={value => toggle("languages", value)} />
         <div className="space-y-2">
-          <Label htmlFor="description">{provider ? "Service Description" : "Job Description"} <span className="text-red-500">*</span></Label>
-          <Textarea id="description" name="description" value={form.description || ""} onChange={change} required maxLength={provider ? 2000 : 3000} rows={5} />
+          <Label htmlFor="description">Service Description <span className="text-red-500">*</span></Label>
+          <Textarea id="description" name="description" value={form.description || ""} onChange={change} required maxLength={2000} rows={5} />
         </div>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={form.background_consent} onChange={event => update("background_consent", event.target.checked)} />
@@ -204,15 +216,15 @@ export default function PostJobPage() {
         <p className="text-sm text-gray-600">Attachments stay private. Each file can be up to 5 MB.</p>
         {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
         <div className="flex flex-col sm:flex-row gap-4 pt-4">
-          <Button type="button" variant="outline" onClick={() => navigate(provider ? "/provider-dashboard" : "/jobs-board")}>Cancel</Button>
-          <Button type="submit" disabled={saving || (provider && !verification)} className="sm:flex-1 bg-gradient-to-r from-blue-600 to-blue-700">
-            {saving ? "Submitting…" : provider ? "Submit Service" : "Submit Job for Review"}
+          <Button type="button" variant="outline" onClick={() => navigate("/account")}>Cancel</Button>
+          <Button type="submit" disabled={saving || !verification} className="sm:flex-1 bg-gradient-to-r from-blue-600 to-blue-700">
+            {saving ? "Submitting…" : "Submit Service for Review"}
           </Button>
         </div>
       </form>
       <div className="mt-8 bg-blue-50 rounded-xl p-6">
         <h2 className="font-semibold text-gray-900">What happens next?</h2>
-        <p className="text-sm text-gray-700 mt-2">{provider ? "You can check your submission from the dashboard. Once verified, you can publish the saved service." : "Your job appears as Pending Review. Once approved, providers can see it and apply."}</p>
+        <p className="text-sm text-gray-700 mt-2">Track your service in My Submissions. Once approved, it will appear in the live catalogue automatically.</p>
         <Link className="inline-block text-blue-700 font-semibold mt-3" to="/job-submissions">Track My Submissions</Link>
       </div>
     </WorkflowPage>

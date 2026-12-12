@@ -13,7 +13,9 @@ from app.core.security import get_current_user, require_admin
 from app.models.posting import Posting, PostingFile
 from app.models.provider_verification import ProviderVerification
 from app.models.user import User
-from app.services.provider_account import lock_provider, provider_profile_for, require_provider
+from app.services.callback_contact import provider_contact_number
+from app.services.postings import publish_offer
+from app.services.provider_account import lock_account, provider_profile_for
 from app.services.private_files import MAX_FILE_SIZE, PRIVATE_HEADERS as PRIVATE, download_attachment
 
 router = APIRouter(tags=["Provider Verification"])
@@ -24,6 +26,7 @@ class Decision(BaseModel):
     status: Literal["approved", "rejected"]
     reason: str = Field(default="", max_length=300)
     revision: str = Field(min_length=32, max_length=32)
+    offer_ids: list[int] = Field(default_factory=list)
 
 
 def verification_status(record: ProviderVerification | None):
@@ -36,7 +39,7 @@ def verification_status(record: ProviderVerification | None):
 @router.get("/verification/me")
 def my_verification(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     response.headers.update(PRIVATE)
-    return verification_status(db.get(ProviderVerification, require_provider(user).id))
+    return verification_status(db.get(ProviderVerification, user.id))
 
 
 def stage_verification(db: Session, provider: User, document_type: DocumentType, content: bytes,
@@ -58,7 +61,7 @@ def stage_verification(db: Session, provider: User, document_type: DocumentType,
 
 
 def save_submission(db: Session, user: User, document_type: DocumentType, pdf: bytes):
-    record = stage_verification(db, lock_provider(db, user), document_type, pdf)
+    record = stage_verification(db, lock_account(db, user.id), document_type, pdf)
     db.commit()
     return verification_status(record)
 
@@ -68,7 +71,6 @@ async def submit_verification(
     request: Request, response: Response, document_type: DocumentType,
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    require_provider(user)
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/pdf":
         raise HTTPException(415, "Choose a PDF document")
     pdf = bytearray()
@@ -92,15 +94,21 @@ def review_queue(
         User, User.id == ProviderVerification.provider_id,
     ).where(ProviderVerification.status == status).order_by(ProviderVerification.submitted_at.desc()).limit(200)).all()
     supporting = {}
+    offers = {}
     if status == "pending" and rows:
         revisions = [record.revision for record, _, _ in rows]
+        for revision, posting_id, details in db.execute(select(Posting.verification_revision, Posting.id, Posting.details).where(
+            Posting.verification_revision.in_(revisions), Posting.kind == "provider",
+            Posting.service_id.is_(None), Posting.reviewed_at.is_(None),
+        ).order_by(Posting.id)):
+            offers.setdefault(revision, []).append({"id": posting_id, "details": details})
         documents = db.execute(select(Posting.verification_revision, Posting.id, PostingFile.kind).join(
             PostingFile, PostingFile.posting_id == Posting.id,
         ).where(Posting.verification_revision.in_(revisions), PostingFile.content.is_not(None)))
         for revision, posting_id, kind in documents:
             supporting.setdefault(revision, []).append({"posting_id": posting_id, "kind": kind})
     return [{**verification_status(record), "provider_id": record.provider_id, "name": name, "email": email,
-             "supporting_files": supporting.get(record.revision, [])}
+             "supporting_files": supporting.get(record.revision, []), "offers": offers.get(record.revision, [])}
             for record, name, email in rows]
 
 
@@ -137,8 +145,8 @@ def review_document(
 ):
     if provider_id == admin.id:
         raise HTTPException(403, "An administrator cannot review their own document")
-    provider = db.scalar(select(User).where(User.id == provider_id, User.role == "provider").with_for_update())
-    record = db.get(ProviderVerification, provider_id) if provider else None
+    provider = lock_account(db, provider_id)
+    record = db.get(ProviderVerification, provider_id)
     if record is None:
         raise HTTPException(404, "Provider verification not found")
     if record.status != "pending" or record.revision != decision.revision:
@@ -153,6 +161,15 @@ def review_document(
     profile = provider_profile_for(db, provider_id)
     if profile is not None:
         profile.is_verified = decision.status == "approved"
+    if record.status == "approved" and decision.offer_ids and profile and (profile.business_name or "").strip() and db.scalar(
+        select(provider_contact_number()).where(User.id == provider_id)
+    ):
+        offers = db.scalars(select(Posting).where(
+            Posting.owner_id == provider_id, Posting.kind == "provider", Posting.verification_revision == record.revision,
+            Posting.id.in_(decision.offer_ids), Posting.service_id.is_(None), Posting.reviewed_at.is_(None),
+        ).order_by(Posting.id).with_for_update()).all()
+        for offer in offers:
+            publish_offer(db, offer, provider, admin.id)
     db.commit()
     response.headers.update(PRIVATE)
     return verification_status(record)

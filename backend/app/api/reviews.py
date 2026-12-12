@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -62,9 +64,11 @@ def create_review(
 
 
 @router.get("/mine")
-def my_reviews(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def my_reviews(response: Response, scope: Literal["received", "written"] | None = None,
+               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
-    ownership = Service.provider_id == user.id if user.role == "provider" else Review.customer_id == user.id
+    received = scope == "received" or (scope is None and user.role == "provider")
+    ownership = Service.provider_id == user.id if received else Review.customer_id == user.id
     rows = db.execute(select(Review, Service.title).outerjoin(Service, Service.id == Review.service_id)
                       .where(ownership).order_by(Review.id.desc()).limit(100))
     return [{"id": review.id, "service": title, "service_id": review.service_id,

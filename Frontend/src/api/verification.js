@@ -33,5 +33,6 @@ export function getVerificationFile({ provider, revision, posting, kind }, signa
 }
 
 export async function decideVerification(row, status, reason) {
-  return (await API.put(`/admin/verifications/${row.provider_id}`, { status, reason, revision: row.revision })).data;
+  const offer_ids = status === "approved" ? (row.offers || []).map(offer => offer.id) : [];
+  return (await API.put(`/admin/verifications/${row.provider_id}`, { status, reason, revision: row.revision, offer_ids })).data;
 }

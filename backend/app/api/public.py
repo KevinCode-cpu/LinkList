@@ -11,6 +11,7 @@ from app.models.service import Service
 from app.models.user import User
 from app.services.callback_contact import provider_contact_number
 from app.services.catalog import service_label
+from app.services.provider_account import provider_profile_for
 from app.services.postings import public_service_posting_details
 
 router = APIRouter(prefix="/public", tags=["Public"])
@@ -44,9 +45,7 @@ def public_service_details(
     if provider is None:
         raise HTTPException(404, "Provider not found")
 
-    data = public_profile(db.scalar(select(ProviderProfile).where(
-        ProviderProfile.user_id == provider.id,
-    ).order_by(ProviderProfile.id).limit(1)))
+    data = public_profile(provider_profile_for(db, provider.id))
     data.update({
         "hourly_rate": service.hourly_rate, "locality": service.locality,
         "district": service.district, "state": service.state,
@@ -58,7 +57,7 @@ def public_service_details(
             if exc.status_code != 401:
                 raise
         else:
-            if user.role == "customer" and provider.role == "provider":
+            if user.id != provider.id:
                 data["whatsapp"] = db.scalar(select(provider_contact_number()).join(
                     CallbackRequest, CallbackRequest.provider_id == User.id,
                 ).where(

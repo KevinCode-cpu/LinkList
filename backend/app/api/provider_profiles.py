@@ -10,7 +10,7 @@ from app.models.provider_profile import ProviderProfile
 from app.models.user import User
 from app.models.provider_verification import ProviderVerification
 from app.schemas.provider_profile import ProviderProfileData, ProviderProfileUpdate
-from app.services.provider_account import lock_provider, provider_profile_for, require_provider
+from app.services.provider_account import lock_account, provider_profile_for
 
 router = APIRouter(prefix="/provider-profile", tags=["Provider Profile"])
 
@@ -48,7 +48,6 @@ def save_profile(db: Session, user: User, fields: dict, phone: str | None = None
 
 @router.get("/me")
 def get_my_profile(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require_provider(current_user)
     response.headers["Cache-Control"] = "private, no-store"
     return owner_profile(current_user, provider_profile_for(db, current_user.id))
 
@@ -58,7 +57,7 @@ def put_my_profile(
     data: ProviderProfileUpdate, response: Response, current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    user = lock_provider(db, current_user)
+    user = lock_account(db, current_user.id)
     profile = save_profile(db, user, data.model_dump(exclude={"phone"}), data.phone)
     response.headers["Cache-Control"] = "private, no-store"
     return owner_profile(user, profile)
@@ -68,7 +67,7 @@ def put_my_profile(
 def update_availability(
     available: bool, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    user = lock_provider(db, current_user)
+    user = lock_account(db, current_user.id)
     profile = provider_profile_for(db, user.id)
     if profile is None:
         raise HTTPException(409, "Complete your provider profile first")
@@ -82,7 +81,7 @@ def create_profile(
     business_name: str, about: str, whatsapp: str, experience_years: int, languages: str, address: str,
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    user = lock_provider(db, current_user)
+    user = lock_account(db, current_user.id)
     try:
         data = ProviderProfileData(business_name=business_name, about=about, experience_years=experience_years,
                                    languages=languages, address=address)

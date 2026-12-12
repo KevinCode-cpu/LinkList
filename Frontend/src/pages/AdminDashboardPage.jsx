@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import WorkflowPage, { apiError, selectClass } from "../components/WorkflowPage";
 import { decideVerification, getReviewQueue, verificationPreviewChannel, verificationPreviewPath } from "../api/verification";
-import AdminJobReview from "../components/AdminJobReview";
-import { fileLabels } from "../components/PostingDetails";
+import AdminServiceReview from "../components/AdminServiceReview";
+import PostingDetails, { fileLabels } from "../components/PostingDetails";
 
 export default function AdminDashboardPage() {
   const [params, setParams] = useSearchParams();
@@ -53,12 +53,12 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <WorkflowPage title="Admin Dashboard" description="Review job posts and provider verification submissions.">
+    <WorkflowPage title="Admin Dashboard" description="Review service offers and serviceman IDs.">
       <nav aria-label="Review queues" className="flex flex-wrap gap-3 mb-5">
-        <Button variant={providerTab ? "outline" : "default"} aria-pressed={!providerTab} onClick={() => setParams({ tab: "jobs" })}>Job Reviews</Button>
+        <Button variant={providerTab ? "outline" : "default"} aria-pressed={!providerTab} onClick={() => setParams({ tab: "services" })}>Service Listings</Button>
         <Button variant={providerTab ? "default" : "outline"} aria-pressed={providerTab} onClick={() => setParams({ tab: "providers" })}>Provider IDs</Button>
       </nav>
-      {!providerTab ? <AdminJobReview /> : <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 space-y-5">
+      {!providerTab ? <AdminServiceReview /> : <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 space-y-5">
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <Label htmlFor="review-status">Review status</Label>
@@ -81,13 +81,17 @@ export default function AdminDashboardPage() {
             {row.reason && <p className="text-sm text-gray-600">{row.reason}</p>}
             {row.status === "pending" && (
               <>
+                {row.offers?.map(offer => <details key={offer.id} className="border rounded-xl p-3">
+                  <summary className="font-semibold cursor-pointer">{offer.details.title}</summary>
+                  <PostingDetails details={offer.details} />
+                </details>)}
                 <Input aria-label={`Review note for ${row.name || "provider"}`} maxLength={300} placeholder="Optional note for the provider" value={reasons[row.revision] || ""} onChange={event => setReasons(current => ({ ...current, [row.revision]: event.target.value }))} />
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" asChild><Link to={verificationPreviewPath(row)} target="_blank" rel="noopener noreferrer">View ID Proof</Link></Button>
                   {row.supporting_files.map(file => <Button key={`${file.posting_id}-${file.kind}`} variant="outline" asChild>
                     <Link to={verificationPreviewPath(row, file)} target="_blank" rel="noopener noreferrer">View {fileLabels[file.kind]}</Link>
                   </Button>)}
-                  {row.document_type !== "sample" && <Button disabled={busy !== null || viewed[row.revision] !== String(row.provider_id)} onClick={() => run(row, "approved")}>Approve Provider</Button>}
+                  {row.document_type !== "sample" && <Button disabled={busy !== null || viewed[row.revision] !== String(row.provider_id)} onClick={() => run(row, "approved")}>{row.offers?.length ? "Approve ID and Publish Services" : "Approve ID"}</Button>}
                   <Button variant="outline" disabled={busy !== null} onClick={() => run(row, "rejected")}>Decline</Button>
                 </div>
               </>

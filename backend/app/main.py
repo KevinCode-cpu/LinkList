@@ -14,7 +14,6 @@ from app.api import provider_profiles
 from app.api import public
 from app.api import saved_providers
 # import models
-from app.api import applications
 from app.api import reviews
 from app.models.user import User
 from app.models.service import Service
@@ -32,7 +31,6 @@ from app.api import auth
 from app.api import users
 from app.api import services
 from app.api import jobs
-from app.api import applications
 from app.api import reviews
 from app.api import otp
 from app.api import auth, users, services, jobs
@@ -62,7 +60,6 @@ app.add_middleware(
 def startup():
     prepare_database()
 
-app.include_router(applications.router)
 app.include_router(reviews.router)
 app.include_router(auth.router)
 app.include_router(users.router)

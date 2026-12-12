@@ -7,7 +7,6 @@ import { accountPath, clearSession } from "../lib/session";
 export default function ProfileMenu() {
 
     const navigate = useNavigate();
-    const provider = localStorage.getItem("user_role") === "provider";
     const go = path => { setOpen(false); navigate(path); };
 
     const [open, setOpen] = useState(false);
@@ -134,12 +133,13 @@ text-lg
                             </p>
 
                         </div>
-                        <button onClick={() => go(accountPath())} className="w-full text-left px-5 py-4 hover:bg-gray-100">
+                        <button onClick={() => go(localStorage.getItem("is_admin") === "true" ? accountPath() : "/account")} className="w-full text-left px-5 py-4 hover:bg-gray-100">
                             {localStorage.getItem("is_admin") === "true" ? "Admin Dashboard" : "My Account"}
                         </button>
-                        {!provider && <button onClick={() => go("/saved-providers")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Saved Providers</button>}
-                        <button onClick={() => go("/jobs-board")} className="w-full text-left px-5 py-4 hover:bg-gray-100">{provider ? "Jobs Board" : "My Jobs"}</button>
-                        <button onClick={() => go(provider ? "/provider-setup" : "/profile")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Edit Profile</button>
+                        <button onClick={() => go("/saved-providers")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Saved Providers</button>
+                        <button onClick={() => go("/provider-dashboard")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Serviceman Dashboard</button>
+                        <button onClick={() => go("/job-submissions")} className="w-full text-left px-5 py-4 hover:bg-gray-100">My Service Posts</button>
+                        <button onClick={() => go("/profile")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Edit Profile</button>
                         <button onClick={async () => {
                             clearSession();
                             try { await signOut(auth); } finally { window.location.replace("/"); }

@@ -6,10 +6,12 @@ from app.core.config import get_db
 from app.core.dependencies import get_current_user
 
 from app.models.user import User
-from app.models.job import Job
+from app.models.posting import Posting
+from app.models.provider_verification import ProviderVerification
 from app.models.review import Review
 from app.models.saved_provider import SavedProvider
 from app.models.callback_request import CallbackRequest
+from app.services.postings import posting_summary
 
 router = APIRouter(
     prefix="/dashboard",
@@ -31,9 +33,9 @@ def customer_dashboard(
     ).count()
 
     job_count = db.query(
-        Job
+        Posting
     ).filter(
-        Job.customer_id == current_user.id
+        Posting.owner_id == current_user.id, Posting.kind == "provider"
     ).count()
 
     review_count = db.query(
@@ -48,13 +50,9 @@ def customer_dashboard(
         CallbackRequest.customer_id == current_user.id
     ).count()
 
-    recent_jobs = db.query(
-        Job
-    ).filter(
-        Job.customer_id == current_user.id
-    ).order_by(
-        Job.id.desc()
-    ).limit(5).all()
+    recent_posts = db.query(Posting).filter(Posting.owner_id == current_user.id, Posting.kind == "provider") \
+        .order_by(Posting.id.desc()).limit(5).all()
+    verification = db.get(ProviderVerification, current_user.id)
 
     return {
 
@@ -72,19 +70,13 @@ def customer_dashboard(
 
             {
 
-                "id": job.id,
-
-                "title": job.title,
-
-                "category": job.category,
-
-                "budget": job.budget,
-
-                "status": job.status
+                "id": post.id,
+                "title": post.details.get("title"),
+                "status": posting_summary(post, verification)["status"],
 
             }
 
-            for job in recent_jobs
+            for post in recent_posts
 
         ]
 

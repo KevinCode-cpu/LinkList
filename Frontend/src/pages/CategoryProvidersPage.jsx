@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getProviderListings } from "../api/providers";
 import { getDemoProviders } from "../api/demoProviders";
@@ -7,6 +7,7 @@ import {
 } from "../api/savedProviders";
 import { useDistrict } from "../lib/locationPreference";
 import { useAccessToken } from "../lib/session";
+import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 function ProviderCards({ providers, kind, bookmarks, savingDisabled, onSave }) {
   return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -58,22 +59,29 @@ export default function CategoryProvidersPage() {
   const serviceKey = params.get("service") || location.state?.serviceKey;
   const district = useDistrict();
   const activeDistrict = params.get("allDistricts") === "1" ? "" : district;
-  const isProvider = token && localStorage.getItem("user_role") === "provider";
-  const listingPath = !token ? "/signup?role=provider" : isProvider ? "/provider-dashboard" : null;
   const [results, setResults] = useState(null);
+  const [samples, setSamples] = useState(null);
   const [bookmarks, setBookmarks] = useState({ token: null, keys: new Set() });
   const [saving, setSaving] = useState(null);
   const [saveError, setSaveError] = useState("");
   const keys = bookmarks.token === token ? bookmarks.keys : new Set();
 
+  const loadListings = useCallback(async signal => {
+    try {
+      const providers = await getProviderListings(category, serviceKey, signal);
+      if (!signal.aborted) setResults({ category, serviceKey, providers });
+    } catch {
+      if (!signal.aborted) setResults(previous => ({ category, serviceKey, error: true,
+        providers: previous?.category === category && previous?.serviceKey === serviceKey ? previous.providers : [] }));
+    }
+  }, [category, serviceKey]);
+  useVisiblePolling(loadListings);
+
   useEffect(() => {
     const controller = new AbortController();
-    Promise.allSettled([
-      getProviderListings(category, serviceKey, controller.signal),
-      getDemoProviders(category, serviceKey, controller.signal),
-    ]).then(([live, examples]) => {
-      if (!controller.signal.aborted) setResults({ category, serviceKey, live, examples });
-    });
+    getDemoProviders(category, serviceKey, controller.signal).then(providers => {
+      if (!controller.signal.aborted) setSamples({ category, serviceKey, providers });
+    }).catch(() => {});
     return () => controller.abort();
   }, [category, serviceKey]);
 
@@ -118,8 +126,8 @@ export default function CategoryProvidersPage() {
 
   const current = results?.category === category && results?.serviceKey === serviceKey;
   const inDistrict = provider => !activeDistrict || provider.district?.trim().toLowerCase() === activeDistrict.trim().toLowerCase();
-  const real = current ? (results.live.value || []).filter(inDistrict) : [];
-  const examples = current ? (results.examples.value || []).filter(inDistrict) : [];
+  const real = current ? results.providers.filter(inDistrict) : [];
+  const examples = samples?.category === category && samples?.serviceKey === serviceKey ? samples.providers.filter(inDistrict) : [];
   const cardProps = { bookmarks: keys, savingDisabled: Boolean(saving || (token && bookmarks.token !== token)), onSave: toggleSave };
   if (serviceKey) params.set("service", serviceKey);
   if (activeDistrict) params.set("allDistricts", "1"); else params.delete("allDistricts");
@@ -127,7 +135,7 @@ export default function CategoryProvidersPage() {
   return <div className="max-w-7xl mx-auto p-6">
     <div className="flex flex-wrap justify-between gap-3 items-baseline mb-8">
       <h1 className="text-4xl font-bold capitalize">{category} Providers</h1>
-      {token && <Link to="/jobs-board" className="text-blue-700 font-semibold">{isProvider ? "Find Customer Jobs" : "View My Jobs"}</Link>}
+      {token && <Link to="/job-submissions" className="text-blue-700 font-semibold">My Service Posts</Link>}
     </div>
     {district && <Link className="inline-block text-blue-700 mb-4 font-semibold" to={{ search: params.toString() }}>
       {activeDistrict ? "See All Districts" : `Show ${district} Only`}
@@ -136,12 +144,12 @@ export default function CategoryProvidersPage() {
     {!current ? <p role="status" className="text-gray-600">Loading providers…</p> : <>
       <section aria-label="Published service listings">
         {real.length > 0 ? <ProviderCards kind="provider" providers={real} {...cardProps} />
-          : <p role={results.live.status === "rejected" ? "alert" : "status"} className="text-gray-600">
-            {results.live.status === "rejected" ? "Published providers could not be loaded. Please try again."
+          : <p role={results.error ? "alert" : "status"} className="text-gray-600">
+            {results.error ? "Published providers could not be loaded. Please try again."
               : `No providers have published a listing for this service${activeDistrict ? ` in ${activeDistrict}` : ""} yet.`}
           </p>}
-        {real.length === 0 && results.live.status === "fulfilled" && listingPath &&
-          <Link className="inline-block font-semibold text-blue-700 mt-2" to={listingPath}>List Your Services</Link>}
+        {real.length === 0 && !results.error &&
+          <Link className="inline-block font-semibold text-blue-700 mt-2" to="/post-job">List Your Services</Link>}
       </section>
       {examples.length > 0 && <details open={real.length === 0} className="mt-8">
         <summary className="cursor-pointer text-xl font-bold">Example Listings</summary>

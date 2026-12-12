@@ -10,6 +10,8 @@ Identity = Literal["sample", "aadhaar", "pan", "voter", "passport", "other"]
 
 
 class PostingForm(JobPost):
+    business_name: str | None = Field(default=None, min_length=2, max_length=100)
+    callback_phone: str | None = Field(default=None, max_length=30)
     landmark: str = Field(default="", max_length=100)
     sub_district: str = Field(default="", max_length=100)
     availability: list[Day] = Field(default_factory=list, max_length=7)
