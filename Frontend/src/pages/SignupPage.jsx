@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,12 +17,12 @@ import { saveSession } from "../lib/session";
 
 const SignupPage = () => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
-    role: 'customer',
+    role: params.get("role") === "provider" ? "provider" : "customer",
     mobile: '',
-    otp: '',
     email: '',
     password: '',
     confirmPassword: ''
@@ -45,7 +45,7 @@ const SignupPage = () => {
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Email is invalid';
     }
-    if (isProvider && formData.mobile && formData.mobile.length !== 10) newErrors.mobile = 'Enter a 10-digit mobile number';
+    if (formData.mobile && formData.mobile.length !== 10) newErrors.mobile = 'Enter a 10-digit mobile number';
     if (!formData.password) {
       newErrors.password = 'Password is required';
     } else if (formData.password.length < (isProvider ? 8 : 6)) {
@@ -160,10 +160,10 @@ const handleGoogleSignup = async () => {
                 )}
               </div>
 
-              {/* Mobile Number with OTP */}
+              {/* Mobile Number */}
 <div className="space-y-2">
   <Label htmlFor="mobile">
-    Mobile Number {!isProvider && <span className="text-red-500">*</span>}
+    Mobile Number (optional)
   </Label>
   <div className="flex gap-2">
     <div className="relative flex-1">
@@ -185,39 +185,11 @@ const handleGoogleSignup = async () => {
       />
     </div>
     
-    {/* Minimal Colored Send OTP Button */}
-    {!isProvider && <Button
-      type="button" 
-      variant="default" 
-      className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 h-10"
-      onClick={() => /* Add OTP Logic here */ console.log("OTP Sent")}
-    >
-      Send OTP
-    </Button>}
   </div>
   {errors.mobile && (
     <p className="text-sm text-red-500">{errors.mobile}</p>
   )}
 </div>
-
-{/* OTP Input */}
-{!isProvider && <div className="space-y-2">
-  <Label htmlFor="otp">
-    Enter OTP <span className="text-red-500">*</span>
-  </Label>
-  <Input
-    id="otp"
-    type="text"
-    placeholder="Enter 6-digit code"
-    maxLength={6}
-    value={formData.otp}
-    onChange={(e) => handleChange('otp', e.target.value.replace(/\D/g, ''))}
-    className={`${errors.otp ? 'border-red-500' : ''}`}
-  />
-  {errors.otp && (
-    <p className="text-sm text-red-500">{errors.otp}</p>
-  )}
-</div>}
 
               {/* Email */}
               <div className="space-y-2">
@@ -292,14 +264,6 @@ const handleGoogleSignup = async () => {
                 Sign Up
               </Button>
             </form>
-
-            {/* Terms */}
-            <p className="text-xs text-gray-500 text-center mt-4">
-              By signing up, you agree to our{' '}
-              <a href="#" className="text-blue-600 hover:text-blue-700">Terms of Service</a>
-              {' '}and{' '}
-              <a href="#" className="text-blue-600 hover:text-blue-700">Privacy Policy</a>
-            </p>
 
             {/* Divider */}
 

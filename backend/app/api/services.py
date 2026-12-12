@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
+from app.models.provider_verification import ProviderVerification
 from app.models.service import Service
 from app.schemas.service import ServiceCreate
 from app.services.callback_contact import provider_contact_number
@@ -22,6 +23,9 @@ def service_catalog():
 @router.post("/create")
 def create_service(service: ServiceCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     user = lock_provider(db, current_user)
+    verification = db.get(ProviderVerification, user.id)
+    if verification is None or verification.status != "approved":
+        raise HTTPException(403, "Admin approval is required before publishing a service")
     profile = provider_profile_for(db, user.id)
     if not profile or not (profile.business_name or "").strip() or not db.scalar(
         select(provider_contact_number()).where(User.id == user.id)

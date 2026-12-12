@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_db
@@ -6,6 +7,7 @@ from app.core.dependencies import get_current_user
 
 from app.models.review import Review
 from app.models.service import Service
+from app.models.user import User
 
 router = APIRouter(
     prefix="/reviews",
@@ -57,6 +59,16 @@ def create_review(
     return {
         "message": "Review added successfully"
     }
+
+
+@router.get("/mine")
+def my_reviews(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    ownership = Service.provider_id == user.id if user.role == "provider" else Review.customer_id == user.id
+    rows = db.execute(select(Review, Service.title).outerjoin(Service, Service.id == Review.service_id)
+                      .where(ownership).order_by(Review.id.desc()).limit(100))
+    return [{"id": review.id, "service": title, "service_id": review.service_id,
+             "rating": review.rating, "comment": review.comment} for review, title in rows]
 
 
 @router.get("/{service_id}")

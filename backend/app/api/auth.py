@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from firebase_admin import auth as firebase_auth
 from sqlalchemy import func, select
@@ -6,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_db
 from app.core.firebase import google_app
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, hash_password, is_admin_email, verify_password
 from app.models.user import User
 from app.schemas.auth import GoogleLoginRequest, LoginRequest, Token
 from app.schemas.user import UserCreate
@@ -18,13 +20,17 @@ def find_user(db: Session, email: str):
     return db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()).order_by(User.id).limit(1))
 
 
-def login_response(user: User):
+def login_response(user: User, *, admin: bool = False):
+    claims = {"user_id": user.id}
+    if admin:
+        claims["verified_google_admin"] = True
     return {
-        "access_token": create_access_token({"user_id": user.id}),
+        "access_token": create_access_token(claims, timedelta(hours=1) if admin else timedelta(hours=24)),
         "token_type": "bearer",
         "role": user.role,
         "name": user.full_name or "",
         "user_id": user.id,
+        "is_admin": admin,
     }
 
 
@@ -54,7 +60,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     return {"message": "User registered successfully"}
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=Token, response_model_exclude_defaults=True)
 def login(data: LoginRequest, db: Session = Depends(get_db)):
     user = find_user(db, data.email)
     if user is None or not verify_password(data.password, user.password_hash):
@@ -62,7 +68,7 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
     return login_response(user)
 
 
-@router.post("/google", response_model=Token)
+@router.post("/google", response_model=Token, response_model_exclude_defaults=True)
 def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
     try:
         app = google_app()
@@ -79,6 +85,7 @@ def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(401, "A verified Google email is required")
     if claims.get("firebase", {}).get("sign_in_provider") != "google.com":
         raise HTTPException(401, "Sign in with a Google account")
+    admin = is_admin_email(email)
     user = find_user(db, email)
     if user is None:
         user = User(
@@ -93,6 +100,6 @@ def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
             user = find_user(db, email)
             if user is None:
                 raise HTTPException(409, "Google sign-in could not be completed") from exc
-    if user.password_hash and user.password_hash != "GOOGLE_LOGIN":
+    if user.password_hash and user.password_hash != "GOOGLE_LOGIN" and not admin:
         raise HTTPException(409, "This email already has a password. Sign in with that password.")
-    return login_response(user)
+    return login_response(user, admin=admin)

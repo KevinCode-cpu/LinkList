@@ -1,5 +1,6 @@
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 from datetime import date, time
+from typing import Literal
 
 # --------------------------------------------------
 # Existing Job Application Schema
@@ -8,9 +9,9 @@ from datetime import date, time
 
 class JobApply(BaseModel):
 
-    proposed_price: float
+    proposed_price: int = Field(gt=0, le=10_000_000)
 
-    message: str
+    message: str = Field(default="", max_length=600)
 
 
 class JobPost(BaseModel):
@@ -19,7 +20,8 @@ class JobPost(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     category: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=3000)
-    budget: int = Field(gt=0)
+    budget: int = Field(gt=0, le=10_000_000)
+    payment_type: Literal["hourly", "fixed"] = Field(default="fixed", validation_alias=AliasChoices("payment_type", "paymentType"))
     locality: str = Field(default="", max_length=150)
     district: str = Field(default="", max_length=100)
     state: str = Field(default="", max_length=100)

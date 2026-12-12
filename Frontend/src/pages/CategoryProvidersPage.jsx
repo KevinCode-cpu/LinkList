@@ -6,6 +6,7 @@ import {
   useNavigate
 } from "react-router-dom";
 import { getProviderListings } from "../api/providers";
+import { useDistrict } from "../lib/locationPreference";
 import LoginRequiredModal
 from "../components/LoginRequiredModal";
 import {
@@ -20,7 +21,8 @@ const CategoryProvidersPage = () => {
   const navigate = useNavigate();
  const location = useLocation();
   const serviceKey =
-    location.state?.serviceKey;
+    new URLSearchParams(location.search).get("service") || location.state?.serviceKey;
+  const district = useDistrict();
 
   const [providers, setProviders] =
     useState([]);
@@ -38,6 +40,8 @@ const CategoryProvidersPage = () => {
     return () => { active = false; };
   }, [category, serviceKey]);
 
+  const visibleProviders = district ? providers.filter(provider => provider.district?.toLowerCase() === district.toLowerCase()) : providers;
+
   return (
 
     <div className="max-w-7xl mx-auto p-6">
@@ -46,9 +50,9 @@ const CategoryProvidersPage = () => {
         {category} Providers
       </h1>
 
-      {providers.length === 0 ? (
+      {visibleProviders.length === 0 ? (
         <div className="text-center text-gray-500 text-lg">
-          No providers available yet.
+          {district ? `No providers found in ${district}. Change the district to broaden your search.` : "No providers available yet."}
         </div>
       ) : (
 
@@ -62,7 +66,7 @@ const CategoryProvidersPage = () => {
           "
         >
 
-         {providers.map((provider) => (
+         {visibleProviders.map((provider) => (
 
 <div
     key={provider.service_id ? `service-${provider.service_id}` : `demo-${provider.id}`}

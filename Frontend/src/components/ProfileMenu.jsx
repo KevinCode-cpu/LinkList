@@ -1,9 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
+import { auth } from "../firebase";
+import { accountPath, clearSession } from "../lib/session";
 
 export default function ProfileMenu() {
 
     const navigate = useNavigate();
+    const provider = localStorage.getItem("user_role") === "provider";
+    const go = path => { setOpen(false); navigate(path); };
 
     const [open, setOpen] = useState(false);
 
@@ -46,6 +51,8 @@ export default function ProfileMenu() {
         >
 
             <button
+                aria-label="Account menu"
+                aria-expanded={open}
                 onClick={() => setOpen(!open)}
                 className="
     w-11
@@ -127,37 +134,16 @@ text-lg
                             </p>
 
                         </div>
-                        <button
-                            onClick={() => {
-    setOpen(false);
-    navigate(localStorage.getItem("user_role") === "provider" ? "/provider-dashboard" : "/account");
-}}
-                            className="w-full text-left px-5 py-4 hover:bg-gray-100"
-                        >
-                            👤 My Account
+                        <button onClick={() => go(accountPath())} className="w-full text-left px-5 py-4 hover:bg-gray-100">
+                            {localStorage.getItem("is_admin") === "true" ? "Admin Dashboard" : "My Account"}
                         </button>
-
-                        <button
-                            onClick={() => navigate("/saved")}
-                            className="w-full text-left px-5 py-4 hover:bg-gray-100"
-                        >
-                            ❤️ Saved Providers
-                        </button>
-
-                        <button
-                            onClick={() => navigate("/bookings")}
-                            className="w-full text-left px-5 py-4 hover:bg-gray-100"
-                        >
-                            📅 My Bookings
-                        </button>
-
-                        <button
-                            onClick={() => navigate("/settings")}
-                            className="w-full text-left px-5 py-4 hover:bg-gray-100"
-                        >
-                            ⚙ Settings
-                        </button>
-
+                        {!provider && <button onClick={() => go("/saved-providers")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Saved Providers</button>}
+                        <button onClick={() => go("/jobs-board")} className="w-full text-left px-5 py-4 hover:bg-gray-100">{provider ? "Jobs Board" : "My Jobs"}</button>
+                        <button onClick={() => go(provider ? "/provider-setup" : "/profile")} className="w-full text-left px-5 py-4 hover:bg-gray-100">Edit Profile</button>
+                        <button onClick={async () => {
+                            clearSession();
+                            try { await signOut(auth); } finally { window.location.replace("/"); }
+                        }} className="w-full text-left px-5 py-4 text-red-700 hover:bg-gray-100">Log Out</button>
 
                     </div>
 

@@ -8,6 +8,7 @@ from app.core.config import get_db
 from app.core.dependencies import get_current_user
 from app.models.provider_profile import ProviderProfile
 from app.models.user import User
+from app.models.provider_verification import ProviderVerification
 from app.schemas.provider_profile import ProviderProfileData, ProviderProfileUpdate
 from app.services.provider_account import lock_provider, provider_profile_for, require_provider
 
@@ -30,7 +31,8 @@ def owner_profile(user: User, profile: ProviderProfile | None):
 def save_profile(db: Session, user: User, fields: dict, phone: str | None = None):
     profile = provider_profile_for(db, user.id)
     if profile is None:
-        profile = ProviderProfile(user_id=user.id, is_verified=False)
+        verification = db.get(ProviderVerification, user.id)
+        profile = ProviderProfile(user_id=user.id, is_verified=bool(verification and verification.status == "approved"))
         db.add(profile)
     for name, value in fields.items():
         setattr(profile, name, value)
@@ -60,6 +62,19 @@ def put_my_profile(
     profile = save_profile(db, user, data.model_dump(exclude={"phone"}), data.phone)
     response.headers["Cache-Control"] = "private, no-store"
     return owner_profile(user, profile)
+
+
+@router.patch("/availability")
+def update_availability(
+    available: bool, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    user = lock_provider(db, current_user)
+    profile = provider_profile_for(db, user.id)
+    if profile is None:
+        raise HTTPException(409, "Complete your provider profile first")
+    user.is_available = profile.is_available = available
+    db.commit()
+    return {"is_available": available}
 
 
 @router.post("/create")

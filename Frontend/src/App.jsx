@@ -27,6 +27,10 @@ import MyRequestsPage from "./pages/MyRequestsPage";
 import SavedProvidersPage from "./pages/SavedProviders";
 import CustomerDashboard from "./pages/CustomerDashboard";
 import AccountPage from "./pages/AccountPage";                             
+import AdminDashboardPage from "./pages/AdminDashboardPage";
+import JobsBoardPage from "./pages/JobsBoardPage";
+import MyReviewsPage from "./pages/MyReviewsPage";
+import ProviderVerificationPage from "./pages/ProviderVerificationPage";
 
 function App() {
   return (
@@ -49,8 +53,12 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
           <Route path="/provider-setup" element={<ProtectedRoute role="provider"><ProviderSetupPage /></ProtectedRoute>} />
           <Route
             path="/post-job"
-            element={<PostJobPage />}
+            element={<ProtectedRoute><PostJobPage /></ProtectedRoute>}
           />
+          <Route path="/provider-verification" element={<ProtectedRoute role="provider"><ProviderVerificationPage /></ProtectedRoute>} />
+          <Route path="/admin-dashboard" element={<ProtectedRoute admin><AdminDashboardPage /></ProtectedRoute>} />
+          <Route path="/jobs-board" element={<ProtectedRoute><JobsBoardPage /></ProtectedRoute>} />
+          <Route path="/my-reviews" element={<ProtectedRoute><MyReviewsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
           {/* Category Routes */}

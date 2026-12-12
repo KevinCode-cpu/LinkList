@@ -4,6 +4,8 @@ import { Facebook, Twitter, Instagram, Linkedin, Mail, Phone, MapPin, Briefcase 
 import { categories } from '@/data/categoriesData';
 
 const Footer = () => {
+  const provider = localStorage.getItem("user_role") === "provider";
+  const support = "mailto:support@LinkList.in";
   return (
     <footer className="bg-gradient-to-br from-gray-900 via-slate-900 to-gray-800 text-white pt-16 pb-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -48,7 +50,7 @@ const Footer = () => {
                 </li>
               ))}
               <li>
-                <Link to="/" className="text-blue-400 hover:text-blue-300 text-sm font-medium mt-2 inline-block">
+                <Link to="/#all-services" className="text-blue-400 hover:text-blue-300 text-sm font-medium mt-2 inline-block">
                   View All Categories →
                 </Link>
               </li>
@@ -70,18 +72,18 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <a href="#" className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
+                <Link to={provider ? "/provider-dashboard" : "/signup?role=provider"} className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
                   Join as Professional
+                </Link>
+              </li>
+              <li>
+                <a href={`${support}?subject=LinkList%20terms`} className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
+                  Terms Enquiries
                 </a>
               </li>
               <li>
-                <a href="#" className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
-                  Terms & Conditions
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
-                  Privacy Policy
+                <a href={`${support}?subject=LinkList%20privacy`} className="text-gray-400 hover:text-white transition-colors duration-200 text-sm">
+                  Privacy Enquiries
                 </a>
               </li>
             </ul>
@@ -188,9 +190,9 @@ App Store
 Made with ❤️ in India 🇮🇳
           </p>
           <div className="flex space-x-6">
-            <a href="#" className="text-gray-500 hover:text-white transition-colors">Privacy Policy</a>
-            <a href="#" className="text-gray-500 hover:text-white transition-colors">Terms & Conditions</a>
-            <a href="#" className="text-gray-500 hover:text-white transition-colors">Contact Us</a>
+            <a href={`${support}?subject=LinkList%20privacy`} className="text-gray-500 hover:text-white transition-colors">Privacy Enquiries</a>
+            <a href={`${support}?subject=LinkList%20terms`} className="text-gray-500 hover:text-white transition-colors">Terms Enquiries</a>
+            <a href={support} className="text-gray-500 hover:text-white transition-colors">Contact Us</a>
           </div>
         </div>
       </div>

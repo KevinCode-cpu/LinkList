@@ -537,7 +537,7 @@ Signed in as
 
         <div
 
-            onClick={() =>  alert("Coming Soon")}
+            onClick={() => navigate("/jobs-board")}
 
             className="
             group
@@ -689,7 +689,7 @@ Signed in as
 
         <div
 
-            onClick={() =>  alert("Coming Soon")}
+            onClick={() => navigate("/my-reviews")}
 
             className="
             group
@@ -1112,6 +1112,7 @@ Your latest LinkList updates.
 </div>
 
 <button
+onClick={() => navigate("/jobs-board")}
 className="
 text-blue-600
 font-semibold
@@ -1124,203 +1125,17 @@ View All
 
 </div>
 
-<div className="mt-8 space-y-6">
-
-<div
-className="
-flex
-items-center
-gap-5
-p-5
-rounded-2xl
-bg-slate-50
-"
->
-
-<div
-className="
-w-14
-h-14
-rounded-xl
-bg-blue-100
-flex
-items-center
-justify-center
-"
->
-
-<CalendarDays
-className="text-blue-600"
-/>
-
+<div className="mt-8 space-y-4">
+{dashboard?.recent_jobs?.length ? dashboard.recent_jobs.map(job => (
+  <button key={job.id} onClick={() => navigate("/jobs-board")} className="w-full text-left rounded-2xl bg-slate-50 hover:bg-blue-50 p-5">
+    <span className="block font-semibold">{job.title || "Service booking"}</span>
+    <span className="text-sm text-gray-600 capitalize">{job.status}</span>
+  </button>
+)) : <p className="text-gray-600">Your posted jobs and bookings will appear here.</p>}
+</div>
+</div>
 </div>
 
-<div>
-
-<h3 className="font-semibold">
-
-No bookings yet
-
-</h3>
-
-<p className="text-gray-500 text-sm mt-1">
-
-Your upcoming bookings will appear here.
-
-</p>
-
-</div>
-
-</div>
-
-<div
-className="
-flex
-items-center
-gap-5
-p-5
-rounded-2xl
-bg-slate-50
-"
->
-
-<div
-className="
-w-14
-h-14
-rounded-xl
-bg-pink-100
-flex
-items-center
-justify-center
-"
->
-
-<Heart
-className="text-pink-600"
-/>
-
-</div>
-
-<div>
-
-<h3 className="font-semibold">
-
-No saved providers
-
-</h3>
-
-<p className="text-gray-500 text-sm mt-1">
-
-Bookmark trusted providers for faster booking.
-
-</p>
-
-</div>
-
-</div>
-
-<div
-className="
-flex
-items-center
-gap-5
-p-5
-rounded-2xl
-bg-slate-50
-"
->
-
-<div
-className="
-w-14
-h-14
-rounded-xl
-bg-green-100
-flex
-items-center
-justify-center
-"
->
-
-<PhoneCall
-className="text-green-600"
-/>
-
-</div>
-
-<div>
-
-<h3 className="font-semibold">
-
-No callback requests
-
-</h3>
-
-<p className="text-gray-500 text-sm mt-1">
-
-Requested callbacks will appear here.
-
-</p>
-
-</div>
-
-</div>
-
-<div
-className="
-flex
-items-center
-gap-5
-p-5
-rounded-2xl
-bg-slate-50
-"
->
-
-<div
-className="
-w-14
-h-14
-rounded-xl
-bg-yellow-100
-flex
-items-center
-justify-center
-"
->
-
-<Star
-className="text-yellow-500"
-/>
-
-</div>
-
-<div>
-
-<h3 className="font-semibold">
-
-No reviews submitted
-
-</h3>
-
-<p className="text-gray-500 text-sm mt-1">
-
-Reviews you've written will appear here.
-
-</p>
-
-</div>
-
-</div>
-
-</div>
-
-</div>
-
-</div>
-
-                               {/* ===================================================== */}
 {/* AI ASSISTANT + RECOMMENDED SERVICES */}
 {/* ===================================================== */}
 
@@ -1368,7 +1183,7 @@ p-8
 
 <h2 className="text-2xl font-bold">
 
-LinkList AI
+Find a Local Provider
 
 </h2>
 
@@ -1376,45 +1191,12 @@ LinkList AI
 
 <p className="text-blue-100 mt-6 leading-8">
 
-Our AI will soon recommend the best providers,
-
-predict service pricing,
-
-suggest seasonal offers
-
-and help you find trusted professionals instantly.
+Choose a service and filter by district to find local professionals.
 
 </p>
 
-<div className="space-y-4 mt-8">
-
-<div className="bg-white/10 rounded-2xl p-4">
-
-⚡ Smart provider recommendations
-
-</div>
-
-<div className="bg-white/10 rounded-2xl p-4">
-
-🎯 Personalized offers
-
-</div>
-
-<div className="bg-white/10 rounded-2xl p-4">
-
-📍 Nearby verified professionals
-
-</div>
-
-<div className="bg-white/10 rounded-2xl p-4">
-
-🤖 AI booking assistant
-
-</div>
-
-</div>
-
 <button
+onClick={() => navigate("/#all-services")}
 className="
 w-full
 mt-8
@@ -1428,7 +1210,7 @@ transition
 "
 >
 
-Explore AI
+Browse Services
 
 </button>
 
@@ -1492,7 +1274,7 @@ mt-8
 >
 
 <div
-onClick={()=>navigate("/services/electrician")}
+onClick={()=>navigate("/category/home-daily-life?service=electrician")}
 
 className="
 cursor-pointer
@@ -1520,7 +1302,7 @@ Electrician
 </div>
 
 <div
-onClick={()=>navigate("/services/plumber")}
+onClick={()=>navigate("/category/home-daily-life?service=plumber")}
 
 className="
 cursor-pointer
@@ -1548,7 +1330,7 @@ Plumber
 </div>
 
 <div
-onClick={()=>navigate("/services/cleaning")}
+onClick={()=>navigate("/category/home-daily-life?service=house_cleaning")}
 
 className="
 cursor-pointer
@@ -1576,7 +1358,7 @@ Cleaning
 </div>
 
 <div
-onClick={()=>navigate("/services/driver")}
+onClick={()=>navigate("/category/transport-logistics?service=local_driver")}
 
 className="
 cursor-pointer
@@ -1605,38 +1387,7 @@ Driver
 
 </div>
 
-<div
-className="
-mt-10
-rounded-2xl
-bg-slate-100
-p-6
-"
->
 
-<h3 className="font-bold text-lg">
-
-Coming Soon 🚀
-
-</h3>
-
-<p className="text-gray-600 mt-3 leading-7">
-
-Soon you'll receive personalized recommendations,
-
-seasonal offers,
-
-festival discounts,
-
-exclusive coupons
-
-and AI-generated service suggestions
-
-based on your activity.
-
-</p>
-
-</div>
 
 </div>
 

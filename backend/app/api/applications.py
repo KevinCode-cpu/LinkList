@@ -61,6 +61,7 @@ def accept_provider(
 
     application.status = "accepted"
     job.status = "assigned"
+    job.provider_id = application.provider_id
     db.execute(update(JobApplication).where(
         JobApplication.job_id == job.id, JobApplication.id != application.id, JobApplication.status == "pending",
     ).values(status="rejected"))

@@ -99,20 +99,21 @@ class OriginalContractTest(unittest.TestCase):
         })
         self.assertEqual(posted.status_code, 200, posted.text)
         job_id = posted.json()["id"]
+        self.assertEqual(self.client.get("/jobs/board", headers=customer).status_code, 403)
+        self.assertEqual(next(job for job in self.client.get("/jobs/board", headers=provider).json() if job["id"] == job_id)["status"], "open")
+        self.assertNotIn("address", self.client.get("/jobs/board", headers=provider).json()[0])
         applied = self.client.post("/applications/apply", headers=provider, params={
             "job_id": job_id, "provider_id": self.provider["user_id"],
         }, json={"proposed_price": 800, "message": "Available today"})
         self.assertEqual(applied.status_code, 200, applied.text)
-        from app.core.database import SessionLocal
-        from app.models.job import Job
-        from app.models.job_application import JobApplication
-        with SessionLocal() as db:
-            application_id = db.query(JobApplication.id).filter_by(job_id=job_id).scalar()
+        self.assertEqual(self.client.get(f"/jobs/{job_id}/applications", headers=provider).status_code, 404)
+        applications = self.client.get(f"/jobs/{job_id}/applications", headers=customer).json()
+        application_id = applications[0]["id"]
         accepted = self.client.post("/applications/accept", headers=customer, params={"application_id": application_id})
         self.assertEqual(accepted.status_code, 200, accepted.text)
-        with SessionLocal() as db:
-            self.assertEqual(db.get(Job, job_id).status, "assigned")
-            self.assertEqual(db.get(JobApplication, application_id).status, "accepted")
+        owned_job = next(job for job in self.client.get("/jobs/my-bookings", headers=customer).json() if job["id"] == job_id)
+        self.assertEqual((owned_job["status"], owned_job["provider_id"]), ("assigned", self.provider["user_id"]))
+        self.assertEqual(self.client.get(f"/jobs/{job_id}/applications", headers=customer).json()[0]["status"], "accepted")
 
     def test_callback_discloses_only_the_accepted_contact(self):
         path = "/public/service/" + str(self.service_id)
@@ -209,13 +210,48 @@ class OriginalContractTest(unittest.TestCase):
         customer = self.auth(self.customer)
         self.assertEqual(self.client.put("/provider-profile/me", json=profile, headers=customer).status_code, 403)
         self.assertEqual(self.client.post("/services/create", json=listing, headers=customer).status_code, 403)
-        self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).status_code, 409)
+        self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).status_code, 403)
+
+        owner_email = "reviewer@example.com"
+        password_session = self.auth(self.account("Reviewer", "customer", ""))
+        claims = {"email": owner_email, "email_verified": True, "name": "Reviewer", "firebase": {"sign_in_provider": "google.com"}}
+        pdf = b"%PDF-1.4\n% Synthetic test document\n%%EOF\n"
+        upload = "/verification/submit"
+        queue = "/admin/verifications"
+        review = f"{queue}/{provider['user_id']}"
+        with patch.dict(os.environ, {"LINKLIST_ADMIN_EMAIL": owner_email}), patch(
+            "app.api.auth.google_app", return_value=object(),
+        ), patch("app.api.auth.firebase_auth.verify_id_token", return_value=claims):
+            self.assertEqual(self.client.get(queue, headers=password_session).status_code, 403)
+            self.assertEqual(self.client.get(queue, headers=headers).status_code, 403)
+            admin = self.auth(self.client.post("/auth/google", json={"id_token": "isolated-fixture"}).json())
+            pdf_headers = {**headers, "Content-Type": "application/pdf"}
+            invalid = self.client.post(upload, params={"document_type": "sample"}, content=b"bad", headers=pdf_headers)
+            self.assertEqual(invalid.status_code, 422)
+            sample = self.client.post(upload, params={"document_type": "sample"}, content=pdf, headers=pdf_headers)
+            self.assertEqual(sample.status_code, 202, sample.text)
+            sample_revision = sample.json()["revision"]
+            self.assertEqual(self.client.get(queue, headers=admin).json()[0]["status"], "pending")
+            document = f"{review}/document"
+            self.assertEqual(self.client.get(document, params={"revision": sample_revision}, headers=headers).status_code, 403)
+            self.assertEqual(self.client.get(document, params={"revision": sample_revision}, headers=admin).content, pdf)
+            self.assertEqual(self.client.put(review, json={"status": "approved", "revision": sample_revision}, headers=admin).status_code, 422)
+            self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).status_code, 403)
+
+            real = self.client.post(upload, params={"document_type": "government_id"}, content=pdf, headers=pdf_headers)
+            self.assertEqual(real.status_code, 202, real.text)
+            revision = real.json()["revision"]
+            self.assertEqual(self.client.put(review, json={"status": "approved", "revision": sample_revision}, headers=admin).status_code, 409)
+            self.assertEqual(self.client.put(review, json={"status": "approved", "revision": revision}, headers=admin).status_code, 200)
+            self.assertEqual(self.client.get(document, params={"revision": revision}, headers=admin).status_code, 404)
+            self.assertEqual(self.client.get("/verification/me", headers=headers).json()["status"], "approved")
+            self.assertEqual(self.client.post("/services/create", json=listing, headers=headers).status_code, 409)
 
         saved = self.client.put("/provider-profile/me", json=profile, headers=headers)
         self.assertEqual(saved.status_code, 200, saved.text)
         self.assertEqual(saved.headers["Cache-Control"], "private, no-store")
         self.assertEqual(saved.json()["phone"], contact)
-        self.assertFalse(saved.json()["profile"]["is_verified"])
+        self.assertTrue(saved.json()["profile"]["is_verified"])
         profile["about"] = "Repair and maintain home AC units"
         updated = self.client.put("/provider-profile/me", json=profile, headers=headers)
         self.assertEqual(updated.json()["profile"]["id"], saved.json()["profile"]["id"])

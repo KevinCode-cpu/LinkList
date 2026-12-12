@@ -19,6 +19,7 @@ class Token(BaseModel):
     name: str
 
     user_id: int
+    is_admin: bool = False
 
 class GoogleLoginRequest(BaseModel):
     id_token: str

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { getProviderProfile, saveProviderProfile } from "../api/profile";
 import { createService, getServiceCatalog } from "../api/services";
+import { getVerification } from "../api/verification";
 import { categories } from "../data/categoriesData";
 
 const selectClass = "flex h-10 w-full rounded-md border-2 border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200";
@@ -42,9 +43,9 @@ export default function ProviderSetupPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getProviderProfile(controller.signal).then(data => {
+    Promise.all([getProviderProfile(controller.signal), getVerification(controller.signal)]).then(([data, verification]) => {
       if (controller.signal.aborted) return;
-      setOwner(data);
+      setOwner({ ...data, verification });
       setProfile({ ...data.profile, phone: data.phone });
     }).catch(() => {
       if (!controller.signal.aborted) setLoadError("Unable to load your provider profile. Please reload to try again.");
@@ -88,7 +89,7 @@ export default function ProviderSetupPage() {
         languages: profile.languages || "",
         address: profile.address || "",
       });
-      setOwner(saved);
+      setOwner({ ...saved, verification: owner.verification });
       setProfile({ ...saved.profile, phone: saved.phone });
       if (!hasProfile) setParams({ step: "service" }, { replace: true });
       else navigate("/provider-dashboard");
@@ -132,7 +133,12 @@ export default function ProviderSetupPage() {
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-2">{title}</h1>
         </div>
 
-        {loadError ? <p role="alert" className="text-sm text-red-600">{loadError}</p> : !owner ? <LoadingSkeleton /> : (
+        {loadError ? <p role="alert" className="text-sm text-red-600">{loadError}</p> : !owner ? <LoadingSkeleton /> : showListing && owner.verification.status !== "approved" ? (
+          <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 space-y-3">
+            <p className="text-gray-700">Provider verification must be approved before publishing a service.</p>
+            <Link to="/provider-verification" className="font-semibold text-blue-700">Open Provider Verification</Link>
+          </div>
+        ) : (
           <form onSubmit={showListing ? publishService : saveProfile} className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 space-y-5">
             {showListing ? (
               <>

@@ -16,6 +16,17 @@ def prepare_database():
         for name in ("address", "locality", "district", "state", "pin_code"):
             if name not in existing:
                 connection.execute(text(f"ALTER TABLE users ADD COLUMN {name} VARCHAR"))
+        job_columns = {column["name"] for column in inspect(connection).get_columns("jobs")}
+        for name in (
+            "provider_id", "service_id", "payment_type", "booking_date", "booking_time",
+            "address", "image_url", "estimated_price", "created_at",
+        ):
+            if name not in job_columns:
+                column = Base.metadata.tables["jobs"].c[name]
+                definition = column.type.compile(dialect=connection.dialect)
+                foreign_key = next(iter(column.foreign_keys), None)
+                reference = f" REFERENCES {foreign_key.column.table.name}({foreign_key.column.name})" if foreign_key else ""
+                connection.execute(text(f"ALTER TABLE jobs ADD COLUMN {name} {definition}{reference}"))
         if DATABASE_SCHEMA:
             unprotected = connection.scalars(text("""
                 SELECT relname FROM pg_catalog.pg_class

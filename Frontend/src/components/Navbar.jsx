@@ -5,12 +5,16 @@ import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import LinkListLogo from '@/assets/logo.png';
 import ProfileMenu from "./ProfileMenu";
-import { useAccessToken } from "../lib/session";
+import { accountPath, useAccessToken } from "../lib/session";
+import { setDistrict, useDistrict } from "../lib/locationPreference";
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
  const isLoggedIn = Boolean(useAccessToken());
+ const district = useDistrict();
+ const [locationOpen, setLocationOpen] = useState(false);
+ const provider = isLoggedIn && localStorage.getItem("user_role") === "provider";
   
 
   useEffect(() => {
@@ -43,13 +47,21 @@ const Navbar = () => {
         </Link>
 
         {/* Location (desktop only) */}
-        <button className="hidden md:flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-blue-600 transition">
-          <span>📍</span>
-          <span className="truncate max-w-[140px]">
-            Ranchi, Jharkhand
-          </span>
-          <span className="text-xs">▾</span>
-        </button>
+        <div className="relative">
+          <button type="button" aria-expanded={locationOpen} onClick={() => setLocationOpen(open => !open)} className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-blue-600 transition">
+            <span>📍</span><span className="truncate max-w-[140px]">{district || "All districts"}</span><span className="text-xs">▾</span>
+          </button>
+          {locationOpen && <form className="absolute top-full min-w-56 rounded-xl bg-white shadow-lg p-4 space-y-2" onSubmit={event => {
+            event.preventDefault();
+            setDistrict(new FormData(event.currentTarget).get("district"));
+            setLocationOpen(false);
+          }}>
+            <label htmlFor="discovery-district" className="text-sm font-medium">Filter by district</label>
+            <input id="discovery-district" name="district" className="w-full rounded-md border px-2 py-1" maxLength={100} defaultValue={district} placeholder="e.g. Ranchi" />
+            <Button className="w-full" size="sm" type="submit">Apply Location</Button>
+            <button type="button" className="text-sm text-blue-700" onClick={() => { setDistrict(""); setLocationOpen(false); }}>Show All Districts</button>
+          </form>}
+        </div>
 
         {/* Trust Badges (large screens only) */}
         <div className="hidden lg:flex items-center gap-2">
@@ -99,7 +111,7 @@ const Navbar = () => {
   onClick={() => navigate('/post-job')}
   className="bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-md hover:shadow-lg"
 >
-  Post Job
+  {provider ? "Publish a Service" : "Post Job"}
 </Button>
 
         </div>
@@ -154,7 +166,7 @@ const Navbar = () => {
 
 ) : (
 
-<Link to="/account">
+<Link to={accountPath()} onClick={() => setIsMobileMenuOpen(false)}>
 
 <Button
   className="w-full h-12"
@@ -168,10 +180,10 @@ const Navbar = () => {
 
           {/* Post Job (Primary CTA) */}
           <Button
-            onClick={() => navigate('/post-job')}
+            onClick={() => { setIsMobileMenuOpen(false); navigate('/post-job'); }}
             className="w-full h-12 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-md hover:shadow-lg transition-all duration-200"
           >
-            Post Job
+            {provider ? "Publish a Service" : "Post Job"}
           </Button>
 
         </div>

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 const tokenKey = "access_token";
 const sessionChange = "linklist:session";
-const sessionKeys = [tokenKey, "user_id", "user_role", "role", "user_name", "user_photo", "user_email"];
+const sessionKeys = [tokenKey, "user_id", "user_role", "role", "user_name", "user_photo", "user_email", "is_admin"];
 
 function usableToken(token) {
   if (typeof token !== "string") return false;
@@ -31,6 +31,7 @@ export function saveSession(data, { photoURL, displayName, email } = {}) {
   localStorage.setItem("user_name", data.name || displayName || "");
   localStorage.setItem("user_photo", photoURL || "");
   localStorage.setItem("user_email", email || "");
+  localStorage.setItem("is_admin", data.is_admin === true ? "true" : "false");
   localStorage.setItem(tokenKey, data.access_token);
   window.dispatchEvent(new Event(sessionChange));
 }
@@ -50,7 +51,8 @@ export function useAccessToken() {
   return useSyncExternalStore(subscribe, getAccessToken);
 }
 
-function accountPath(role) {
+export function accountPath(role = localStorage.getItem("user_role") || localStorage.getItem("role")) {
+  if (localStorage.getItem("is_admin") === "true") return "/admin-dashboard";
   return role === "provider" ? "/provider-dashboard" : "/account";
 }
 

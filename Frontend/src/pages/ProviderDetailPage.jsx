@@ -1,4 +1,5 @@
 import { getAccessToken } from "../lib/session";
+import { allServices } from "../data/categoriesData";
 import React, { useEffect, useState } from "react";
 import {
   useParams,
@@ -603,7 +604,7 @@ isLoggedIn ? (
 
 <button
 
-disabled={!displayAvailable}
+disabled={!displayAvailable || Boolean(demoProvider)}
 
 onClick={()=>
 setShowCallback(true)
@@ -628,7 +629,7 @@ hover:-translate-y-1
 
 >
 
-📞 Request Callback
+{demoProvider ? "Callbacks unavailable for demos" : "📞 Request Callback"}
 
 </button>
 
@@ -669,30 +670,15 @@ duration-300
 isLoggedIn ? (
 <button
 
-onClick={async()=>{
+disabled={Boolean(demoProvider)}
 
-if(demoProvider){
-
-alert("Demo provider saved.");
-
-return;
-
-}
-
-const token=
-
-getAccessToken();
-
-await saveProvider(
-
-provider.profile.user_id,
-
-token
-
-);
-
-alert("Provider Saved");
-
+onClick={async () => {
+  try {
+    await saveProvider(provider.profile.user_id, getAccessToken());
+    alert("Provider saved");
+  } catch {
+    alert("Unable to save this provider.");
+  }
 }}
 
 className="
@@ -713,7 +699,7 @@ transition
 
 <Heart size={20}/>
 
-Save Provider
+{demoProvider ? "Demo Listing" : "Save Provider"}
 
 </button>
 ) : (
@@ -762,19 +748,15 @@ transition
 shadow-lg
 "
 
-onClick={()=>
-
-alert(
-
-"🤖 LinkList AI Assistant is coming soon."
-
-)
-
-}
+onClick={() => {
+  const key = demoProvider?.service_key || service.category;
+  const group = demoProvider?.category || allServices.find(item => item.imageKey.replaceAll("-", "_") === key)?.categoryId;
+  navigate(group ? `/category/${group}?service=${encodeURIComponent(key)}` : "/#all-services");
+}}
 
 >
 
-✨ Ask AI
+Find Similar Providers
 
 </button>
 ) : (

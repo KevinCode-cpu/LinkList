@@ -26,11 +26,7 @@ const handleSearch = () => {
 
   if (!service) return;
 
-  navigate(`/category/${service.categoryId}`, {
-    state: {
-      serviceKey: service.imageKey
-    }
-  });
+  navigate(`/category/${service.categoryId}?service=${encodeURIComponent(service.imageKey)}`);
 
 };
   return (
@@ -266,7 +262,7 @@ last:border-0
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
           <div className="flex flex-col md:flex-row justify-between items-end mb-8 border-b border-gray-100 pb-4">
             <div>
-              <h2 className="text-3xl font-bold text-gray-900 tracking-tight">All Services</h2>
+              <h2 id="all-services" className="text-3xl font-bold text-gray-900 tracking-tight scroll-mt-24">All Services</h2>
               <p className="text-gray-600 mt-2 text-lg">Browse our complete list of verified professionals</p>
             </div>
           </div>
