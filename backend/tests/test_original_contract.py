@@ -170,6 +170,9 @@ class OriginalContractTest(unittest.TestCase):
         result = self.client.put(f"/admin/verifications/{provider_id}", headers=admin,
                                  json={**revision, "status": "approved", "offer_ids": [first["id"]]})
         self.assertEqual(result.status_code, 200, result.text)
+        alerts = self.client.get("/notifications", headers=owner).json()
+        self.assertEqual({item["kind"] for item in alerts["items"]}, {"service_published", "verification_approved"})
+        self.assertEqual(next(item["target_id"] for item in alerts["items"] if item["kind"] == "service_published"), first["id"])
         self.assertEqual(self.client.get(document, headers=admin, params=revision).status_code, 404)
         published = self.client.get(posting, headers=owner).json()
         self.assertEqual(published["status"], "published")
@@ -183,11 +186,24 @@ class OriginalContractTest(unittest.TestCase):
         self.assertNotIn("identity_type", public["details"])
         self.assertIsNone(public["profile"]["whatsapp"])
 
-        request = self.client.post("/callbacks/create", headers=customer, params={"provider_id": provider_id, "requested_time": "Now"})
-        self.assertEqual(request.status_code, 200, request.text)
+        availability = "/provider-profile/availability"
+        callback = {"provider_id": provider_id, "requested_time": "Now"}
+        self.assertEqual(self.client.patch(availability, headers=owner, params={"available": False}).json(), {"is_available": False})
+        self.assertFalse(self.client.get(category, params=category_params).json()[0]["is_available"])
+        self.assertEqual(self.client.post("/callbacks/create", headers=customer, params=callback).status_code, 409)
+        self.assertEqual(self.client.patch(availability, headers=owner, params={"available": True}).json(), {"is_available": True})
+        for _ in range(2):
+            request = self.client.post("/callbacks/create", headers=customer, params=callback)
+            self.assertEqual(request.status_code, 200, request.text)
         incoming, = self.client.get("/callbacks/provider", headers=owner).json()
         self.assertIsNone(self.client.get("/callbacks/my-requests", headers=customer).json()[0]["phone"])
-        self.assertEqual(self.client.put(f"/callbacks/accept/{incoming['id']}", headers=owner).status_code, 200)
+        for _ in range(2):
+            self.assertEqual(self.client.put(f"/callbacks/accept/{incoming['id']}", headers=owner).status_code, 200)
+        self.assertEqual([item["kind"] for item in self.client.get("/notifications", headers=owner).json()["items"]]
+                         .count("callback_received"), 1)
+        accepted, = self.client.get("/notifications", headers=customer).json()["items"]
+        self.assertEqual(accepted["kind"], "callback_accepted")
+        self.assertNotIn(details["callback_phone"], json.dumps(accepted))
         self.assertEqual(self.client.get(customer_detail, headers=customer).json()["profile"]["whatsapp"], details["callback_phone"])
         self.assertIsNone(self.client.get(customer_detail).json()["profile"]["whatsapp"])
 
@@ -204,6 +220,43 @@ class OriginalContractTest(unittest.TestCase):
             self.assertEqual(result.json()["status"], "published")
         self.assertEqual(len(self.client.get(category, params=category_params).json()), 2)
         self.assertEqual(self.client.get("/services/provider-dashboard", headers=owner).json()["total_services"], 2)
+        declined = self.client.post(upload, headers=owner, files={"details": (None, json.dumps(
+            {**followup, "title": "AC installation"}
+        ))}).json()
+        result = self.client.put(f"/admin/service-postings/{declined['id']}", headers=admin, json={"decision": "decline"})
+        self.assertEqual(result.json()["status"], "review_declined")
+        alerts = self.client.get("/notifications", headers=owner).json()["items"]
+        self.assertEqual([item["target_id"] for item in alerts if item["kind"] == "service_published"], [second["id"], first["id"]])
+        self.assertEqual((alerts[0]["kind"], alerts[0]["target_id"]), ("service_declined", declined["id"]))
+
+    def test_notifications_are_private_and_mark_all_preserves_new_arrivals(self):
+        owner = self.auth(self.account("NotificationProvider", "provider", ""))
+        sender = self.auth(self.account("NotificationSender", "customer", ""))
+        stranger = self.auth(self.customer)
+        provider = self.login("NotificationProvider")
+        notification_path = "/notifications"
+        self.assertEqual(self.client.get(notification_path).status_code, 401)
+        params = {"provider_id": provider["user_id"], "requested_time": "Tomorrow"}
+        self.assertEqual(self.client.post("/callbacks/create", headers=sender, params=params).status_code, 200)
+        response = self.client.get(notification_path, headers=owner)
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+        first, = response.json()["items"]
+        self.assertEqual(first["kind"], "callback_received")
+        self.assertTrue(first["created_at"].endswith(("Z", "+00:00")))
+        self.assertNotIn(first["id"], [row["id"] for row in self.client.get(notification_path, headers=stranger).json()["items"]])
+        self.assertEqual(self.client.put(f"{notification_path}/{first['id']}/read", headers=stranger).status_code, 404)
+        pending, = self.client.get("/callbacks/provider", headers=owner).json()
+        self.assertEqual(self.client.put(f"/callbacks/reject/{pending['id']}", headers=owner).status_code, 200)
+        self.assertEqual(self.client.get(notification_path, headers=sender).json()["items"][0]["kind"], "callback_declined")
+        self.assertEqual(self.client.post("/callbacks/create", headers=sender, params=params).status_code, 200)
+        result = self.client.put(f"{notification_path}/read-all", headers=owner, params={"through_id": first["id"]})
+        self.assertEqual(result.status_code, 204, result.text)
+        latest, previous = self.client.get(notification_path, headers=owner).json()["items"]
+        self.assertFalse(latest["is_read"])
+        self.assertTrue(previous["is_read"])
+        self.assertEqual(self.client.put(f"{notification_path}/{latest['id']}/read", headers=owner).status_code, 204)
+        self.assertEqual(self.client.get(notification_path, headers=owner).json()["unread_count"], 0)
+        self.assertEqual(self.client.get(notification_path, headers=sender).json()["unread_count"], 1)
 
     def test_example_and_real_provider_with_same_id_can_be_saved_independently(self):
         from app.core.database import SessionLocal

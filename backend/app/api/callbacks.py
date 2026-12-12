@@ -8,6 +8,8 @@ from app.models.callback_request import CallbackRequest
 from app.models.service import Service
 from app.models.user import User
 from app.services.callback_contact import provider_contact_number
+from app.services.notifications import record_notification
+from app.services.provider_account import provider_profile_for
 
 router = APIRouter(prefix="/callbacks", tags=["Callback Requests"])
 
@@ -26,7 +28,8 @@ def create_callback_request(
     provider = db.scalar(select(User).where(User.id == provider_id, (User.role == "provider") | published).with_for_update())
     if provider is None:
         raise HTTPException(404, "Provider not found")
-    if not provider.is_available:
+    profile = provider_profile_for(db, provider.id)
+    if not provider.is_available or (profile is not None and profile.is_available is False):
         raise HTTPException(409, "Provider is unavailable")
     pending = db.scalar(select(CallbackRequest.id).where(
         CallbackRequest.customer_id == current_user.id, CallbackRequest.provider_id == provider.id,
@@ -34,6 +37,7 @@ def create_callback_request(
     ).limit(1))
     if pending is None:
         db.add(CallbackRequest(customer_id=current_user.id, provider_id=provider.id, requested_time=requested_time))
+        record_notification(db, provider.id, "callback_received")
         db.commit()
     return {"message": "Callback request sent"}
 
@@ -73,6 +77,8 @@ def decide(request_id: int, status: str, provider: User, db: Session):
         db.refresh(request)
         if request.status != status:
             raise HTTPException(409, "This request has already been answered")
+    else:
+        record_notification(db, request.customer_id, "callback_accepted" if status == "accepted" else "callback_declined")
     db.commit()
     return {"message": f"Request {status}"}
 

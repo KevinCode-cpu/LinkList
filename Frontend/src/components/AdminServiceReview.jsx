@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import AdminReviewButton from "./AdminReviewButton";
 import { apiError, selectClass } from "./WorkflowPage";
 import PostingDetails, { fileLabels, postingStatus } from "./PostingDetails";
 import { getServiceReviewQueue, postingPreviewPath, reviewServiceSubmission } from "../api/postings";
@@ -16,7 +16,7 @@ export default function AdminServiceReview() {
   const [notes, setNotes] = useState({});
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
   const hasViewed = useVerificationPreview();
 
   useEffect(() => {
@@ -29,16 +29,10 @@ export default function AdminServiceReview() {
     return () => controller.abort();
   }, [version]);
 
-  async function run(action) {
-    setBusy(true);
+  async function review(job, decision) {
+    setBusy({ id: job.id, decision });
     setError("");
-    try { await action(); }
-    catch (err) { setError(apiError(err, "Unable to complete this action.")); }
-    finally { setBusy(false); }
-  }
-
-  function review(job, decision) {
-    run(async () => {
+    try {
       const note = notes[job.id] || "";
       if (decision === "approve" && job.status === "pending_verification") {
         await decideVerification({ ...job.identity_review, offers: [{ id: job.id }] }, "approved", note);
@@ -46,7 +40,11 @@ export default function AdminServiceReview() {
         await reviewServiceSubmission(job.id, decision, note);
       }
       setVersion(value => value + 1);
-    });
+    } catch (err) {
+      setError(apiError(err, "Unable to complete this action."));
+    } finally {
+      setBusy(null);
+    }
   }
 
   const visible = rows?.filter(item => (status === "all" || item.status === status)
@@ -61,7 +59,7 @@ export default function AdminServiceReview() {
         </select>
       </div>
       <Input aria-label="Find listing by title or number" className="sm:w-52" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Title or listing number" />
-      <Button variant="outline" onClick={() => setVersion(value => value + 1)}>Refresh Listings</Button>
+      <AdminReviewButton action="refresh" onClick={() => setVersion(value => value + 1)}>Refresh Listings</AdminReviewButton>
     </div>
     {error && <p role="alert" className="text-red-600">{error}</p>}
     {!rows && !error && <p role="status">Loading service submissions…</p>}
@@ -70,6 +68,7 @@ export default function AdminServiceReview() {
       const identity = job.identity_review;
       const awaitingId = job.status === "pending_verification";
       const canApprove = !awaitingId || (identity?.matches_listing && identity.document_type !== "sample" && hasViewed(identity));
+      const decisionInProgress = busy?.id === job.id ? busy.decision : null;
       return <article key={job.id} className="rounded-2xl border p-5 space-y-3">
         <h2 className="text-lg font-bold">{job.details.title}</h2>
         <p className="text-sm text-gray-600">Listing #{job.id} · {job.name || "Customer"} · {postingStatus[job.status] || job.status}</p>
@@ -77,20 +76,23 @@ export default function AdminServiceReview() {
           <PostingDetails details={job.details} />
         </details>
         <div className="flex flex-wrap gap-2">
-          {awaitingId && identity && <Button variant="outline" asChild>
-            <Link to={verificationPreviewPath(identity, null, true)} target="_blank" rel="noopener noreferrer">View ID Proof</Link>
-          </Button>}
-          {job.documents.filter(file => file.available).map(file => <Button key={file.kind} variant="outline" asChild>
-            <Link to={postingPreviewPath(job.id, file.kind, true)} target="_blank" rel="noopener noreferrer">View {fileLabels[file.kind]}</Link>
-          </Button>)}
+          {awaitingId && identity && <AdminReviewButton action="preview" to={verificationPreviewPath(identity, null, true)}>
+            View ID Proof
+          </AdminReviewButton>}
+          {job.documents.filter(file => file.available).map(file => <AdminReviewButton key={file.kind}
+            action="preview" to={postingPreviewPath(job.id, file.kind, true)}>View {fileLabels[file.kind]}</AdminReviewButton>)}
         </div>
         {job.note && <p className="text-sm text-gray-600">{job.note}</p>}
-        {["pending_review", "pending_verification"].includes(job.status) && <div className="space-y-2">
+        {["pending_review", "pending_verification"].includes(job.status) && <div className="space-y-3 border-t border-slate-100 pt-4">
           <Input aria-label={`Review note for ${job.details.title}`} maxLength={300} placeholder="Optional review note"
             value={notes[job.id] || ""} onChange={event => setNotes(previous => ({ ...previous, [job.id]: event.target.value }))} />
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={busy || !canApprove} onClick={() => review(job, "approve")}>Accept and Publish</Button>
-            <Button variant="outline" disabled={busy} onClick={() => review(job, "decline")}>Decline Listing</Button>
+          <div className="grid gap-2 sm:flex sm:flex-wrap">
+            <AdminReviewButton action="approve" disabled={busy !== null || !canApprove} onClick={() => review(job, "approve")}>
+              {decisionInProgress === "approve" ? "Publishing…" : "Accept and Publish"}
+            </AdminReviewButton>
+            <AdminReviewButton action="decline" disabled={busy !== null} onClick={() => review(job, "decline")}>
+              {decisionInProgress === "decline" ? "Declining…" : "Decline Listing"}
+            </AdminReviewButton>
           </div>
           {awaitingId && !canApprove && <p className="text-sm text-gray-600">
             {identity?.document_type === "sample" ? "A government ID is required for approval. This submission contains a sample PDF."

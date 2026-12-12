@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.posting import PostingForm
 from app.schemas.service import ServiceCreate
 from app.services.catalog import canonical_service_key
+from app.services.notifications import record_notification
 
 
 def posting_summary(posting: Posting, verification: ProviderVerification | None = None):
@@ -53,6 +54,7 @@ def publish_offer(db: Session, posting: Posting, owner: User, reviewer_id: int, 
     posting.reviewed_by = reviewer_id
     posting.reviewed_at = datetime.now(timezone.utc)
     posting.review_note = note.strip() or None
+    record_notification(db, owner.id, "service_published", posting.id, data.title)
 
 
 def public_posting_details(details: dict | None) -> dict:

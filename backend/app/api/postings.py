@@ -21,6 +21,7 @@ from app.models.provider_verification import ProviderVerification
 from app.models.user import User
 from app.schemas.posting import PostingForm
 from app.schemas.provider_profile import ProviderProfileUpdate
+from app.services.notifications import record_notification
 from app.services.postings import listing_from_form, posting_summary, publish_offer
 from app.services.private_files import MAX_FILE_SIZE, PRIVATE_HEADERS, document_type, download_attachment
 from app.services.provider_account import lock_account, provider_profile_for
@@ -232,6 +233,7 @@ def review_service(posting_id: int, decision: ReviewDecision, response: Response
         posting.reviewed_by = admin.id
         posting.reviewed_at = datetime.now(timezone.utc)
         posting.review_note = decision.note.strip() or None
+        record_notification(db, owner_id, "service_declined", posting.id, posting.details.get("title"))
     db.commit()
     response.headers.update(PRIVATE_HEADERS)
     return posting_summary(posting, verification)

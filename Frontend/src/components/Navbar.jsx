@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import LinkListLogo from '@/assets/logo.png';
 import ProfileMenu from "./ProfileMenu";
+import NotificationBell from "./NotificationBell";
 import { accountPath, useAccessToken } from "../lib/session";
 import { setDistrict, useDistrict } from "../lib/locationPreference";
 import { useServicePostAccess } from "../lib/servicePostAccess";
@@ -12,7 +13,8 @@ const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
- const isLoggedIn = Boolean(useAccessToken());
+ const token = useAccessToken();
+ const isLoggedIn = Boolean(token);
  const { canViewServicePosts } = useServicePostAccess();
  const district = useDistrict();
  const [locationOpen, setLocationOpen] = useState(false);
@@ -48,9 +50,9 @@ const Navbar = () => {
         </Link>
 
         {/* Location (desktop only) */}
-        <div className="relative">
-          <button type="button" aria-expanded={locationOpen} onClick={() => setLocationOpen(open => !open)} className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-blue-600 transition">
-            <span>📍</span><span className="truncate max-w-[140px]">{district || "All districts"}</span><span className="text-xs">▾</span>
+        <div className="relative min-w-0">
+          <button type="button" aria-expanded={locationOpen} onClick={() => setLocationOpen(open => !open)} className="flex max-w-full items-center gap-1 text-sm font-medium text-gray-700 hover:text-blue-600 transition">
+            <span>📍</span><span className="max-w-[140px] truncate">{district || "All districts"}</span><span className="text-xs">▾</span>
           </button>
           {locationOpen && <form className="absolute top-full min-w-56 rounded-xl bg-white shadow-lg p-4 space-y-2" onSubmit={event => {
             event.preventDefault();
@@ -76,6 +78,9 @@ const Navbar = () => {
             ✔ Trusted
           </span>
         </div>
+
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        {token && <NotificationBell key={token} />}
 
         {/* Desktop Actions */}
         <div className="hidden md:flex items-center gap-3">
@@ -119,6 +124,7 @@ const Navbar = () => {
 
         {/* Mobile Menu Button */}
         <button
+          type="button"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           className="md:hidden p-2"
           aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
@@ -130,6 +136,7 @@ const Navbar = () => {
             <Menu className="w-6 h-6" />
           )}
         </button>
+        </div>
       </div>
     </div>
 

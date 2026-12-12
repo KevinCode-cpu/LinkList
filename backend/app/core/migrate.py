@@ -15,6 +15,12 @@ def prepare_database():
         verification_columns = {column["name"] for column in inspect(connection).get_columns("provider_verifications")}
         if "content_type" not in verification_columns:
             connection.execute(text("ALTER TABLE provider_verifications ADD COLUMN content_type VARCHAR(40)"))
+        notification_columns = {column["name"] for column in inspect(connection).get_columns("notifications")}
+        if "kind" not in notification_columns:
+            connection.execute(text("ALTER TABLE notifications ADD COLUMN kind VARCHAR(40)"))
+        if "target_id" not in notification_columns:
+            connection.execute(text("ALTER TABLE notifications ADD COLUMN target_id INTEGER"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_notifications_user_id_id ON notifications (user_id, id)"))
         saved_columns = {column["name"] for column in inspect(connection).get_columns("saved_providers")}
         if "example_provider_id" not in saved_columns:
             connection.execute(text("ALTER TABLE saved_providers ADD COLUMN example_provider_id INTEGER REFERENCES demo_providers(id)"))

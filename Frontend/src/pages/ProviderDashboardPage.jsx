@@ -132,12 +132,30 @@ export default function ProviderDashboardPage() {
           </section>
           {listings?.length > 0 && profile && <section className={panel}>
             <h2 className="text-2xl font-bold">Availability</h2>
-            <p className="text-gray-600 mt-3">{profile ? (profile.is_available ? "Accepting callback requests" : "Unavailable for new callbacks") : "Create your profile to set availability."}</p>
-            {profile && <Button className="mt-4" disabled={busy} onClick={() => perform(async () => {
-              const updated = await setProviderAvailability(!profile.is_available);
-              setData(previous => ({ ...previous, owner: { ...previous.owner, profile: { ...previous.owner.profile, ...updated } } }));
-              setRefresh(value => value + 1);
-            })}>{profile.is_available ? "Set Unavailable" : "Set Available"}</Button>}
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5">
+              <div>
+                <p className={`font-semibold ${profile.is_available ? "text-emerald-800" : "text-slate-700"}`} aria-live="polite">
+                  {profile.is_available ? "Available" : "Unavailable"}
+                </p>
+                <p id="availability-description" className="mt-1 text-sm text-slate-600">
+                  {profile.is_available ? "Customers can request a callback." : "New callback requests are paused."}
+                </p>
+              </div>
+              <button type="button" role="switch" aria-checked={Boolean(profile.is_available)}
+                aria-label="Accept new callback requests" aria-describedby="availability-description" disabled={busy}
+                className={`group inline-flex h-11 shrink-0 items-center rounded-full px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:opacity-60 ${busy ? "cursor-wait" : ""}`}
+                onClick={() => perform(async () => {
+                  const updated = await setProviderAvailability(!profile.is_available);
+                  setData(previous => ({ ...previous, owner: { ...previous.owner, profile: { ...previous.owner.profile, ...updated } } }));
+                  setRefresh(value => value + 1);
+                })}>
+                <span aria-hidden="true" className={`relative h-8 w-14 rounded-full shadow-inner motion-safe:transition-colors ${profile.is_available ? "bg-emerald-700 group-hover:bg-emerald-800" : "bg-slate-500 group-hover:bg-slate-600"}`}>
+                  <span className={`absolute left-1 top-1 flex size-6 items-center justify-center rounded-full bg-white shadow-sm motion-safe:transition-transform ${profile.is_available ? "translate-x-6 text-emerald-700" : "text-slate-500"}`}>
+                    {profile.is_available ? <Check size={14} /> : <X size={14} />}
+                  </span>
+                </span>
+              </button>
+            </div>
             <div className="mt-6 flex flex-wrap gap-4"><Link className={textLink} to="/my-reviews?scope=received">Read Customer Reviews</Link></div>
           </section>}
         </div>

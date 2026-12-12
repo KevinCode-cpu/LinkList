@@ -14,6 +14,7 @@ from app.models.posting import Posting, PostingFile
 from app.models.provider_verification import ProviderVerification
 from app.models.user import User
 from app.services.callback_contact import provider_contact_number
+from app.services.notifications import record_notification
 from app.services.postings import publish_offer
 from app.services.provider_account import lock_account, provider_profile_for
 from app.services.private_files import MAX_FILE_SIZE, PRIVATE_HEADERS as PRIVATE, download_attachment
@@ -161,6 +162,7 @@ def review_document(
     profile = provider_profile_for(db, provider_id)
     if profile is not None:
         profile.is_verified = decision.status == "approved"
+    record_notification(db, provider_id, "verification_approved" if record.status == "approved" else "verification_declined")
     if record.status == "approved" and decision.offer_ids and profile and (profile.business_name or "").strip() and db.scalar(
         select(provider_contact_number()).where(User.id == provider_id)
     ):

@@ -41,6 +41,7 @@ from app.api import demo_providers
 from app.api import profile
 from app.api import verification
 from app.api import postings
+from app.api import notifications
 
 app = FastAPI(
     title="LinkList API",
@@ -81,6 +82,7 @@ app.include_router(
 app.include_router(profile.router)
 app.include_router(verification.router)
 app.include_router(postings.router)
+app.include_router(notifications.router)
 
 frontend_dist = Path(__file__).resolve().parents[2] / "Frontend" / "dist"
 frontend_index = frontend_dist / "index.html"
