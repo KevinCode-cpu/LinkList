@@ -31,6 +31,7 @@ import AdminDashboardPage from "./pages/AdminDashboardPage";
 import JobsBoardPage from "./pages/JobsBoardPage";
 import MyReviewsPage from "./pages/MyReviewsPage";
 import ProviderVerificationPage from "./pages/ProviderVerificationPage";
+import JobSubmissionsPage from "./pages/JobSubmissionsPage";
 
 function App() {
   return (
@@ -58,6 +59,8 @@ element={<ProtectedRoute><AccountPage /></ProtectedRoute>}
           <Route path="/provider-verification" element={<ProtectedRoute role="provider"><ProviderVerificationPage /></ProtectedRoute>} />
           <Route path="/admin-dashboard" element={<ProtectedRoute admin><AdminDashboardPage /></ProtectedRoute>} />
           <Route path="/jobs-board" element={<ProtectedRoute><JobsBoardPage /></ProtectedRoute>} />
+          <Route path="/job-submissions" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
+          <Route path="/job-submissions/:id" element={<ProtectedRoute><JobSubmissionsPage /></ProtectedRoute>} />
           <Route path="/my-reviews" element={<ProtectedRoute><MyReviewsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 

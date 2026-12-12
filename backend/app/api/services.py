@@ -20,9 +20,7 @@ def service_catalog():
     return [{"group": group, "key": key, "label": label} for group, key, label in SERVICES]
 
 
-@router.post("/create")
-def create_service(service: ServiceCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    user = lock_provider(db, current_user)
+def stage_service(db: Session, user: User, service: ServiceCreate, *, reuse_identical: bool = True) -> int:
     verification = db.get(ProviderVerification, user.id)
     if verification is None or verification.status != "approved":
         raise HTTPException(403, "Admin approval is required before publishing a service")
@@ -37,12 +35,18 @@ def create_service(service: ServiceCreate, current_user: User = Depends(get_curr
         raise HTTPException(422, "Choose a service from the LinkList catalog")
     fields = {**service.model_dump(), "category": key, "provider_id": user.id}
     # The provider row lock serializes repeated submits for the same account.
-    service_id = db.scalar(select(Service.id).filter_by(**fields).order_by(Service.id).limit(1))
+    service_id = db.scalar(select(Service.id).filter_by(**fields).order_by(Service.id).limit(1)) if reuse_identical else None
     if service_id is None:
         listing = Service(**fields)
         db.add(listing)
         db.flush()
         service_id = listing.id
+    return service_id
+
+
+@router.post("/create")
+def create_service(service: ServiceCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    service_id = stage_service(db, lock_provider(db, current_user), service)
     db.commit()
     return {"id": service_id, "message": "Service published successfully"}
 

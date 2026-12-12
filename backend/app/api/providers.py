@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.api.public import public_profile
@@ -9,9 +10,11 @@ from app.core.config import get_db
 from app.models.service import Service
 from app.models.provider_profile import ProviderProfile
 from app.models.user import User
+from app.models.posting import Posting
 from app.services.category_mapper import CATEGORY_MAP, normalize_category
 from app.services.catalog import SERVICES, canonical_service_key, normalize_service_key, service_terms
 from app.services.provider_account import provider_profile_for
+from app.services.postings import public_posting_details
 
 router = APIRouter(
     prefix="/providers",
@@ -171,6 +174,9 @@ def get_provider_details(
     services = db.query(Service).filter(
         Service.provider_id == provider_id
     ).all()
+    details = dict(db.execute(select(Posting.service_id, Posting.details).where(
+        Posting.service_id.in_([service.id for service in services]),
+    )).all())
 
     user = db.query(User).filter(
     User.id == provider_id
@@ -178,7 +184,8 @@ def get_provider_details(
 
     return {
     "profile": public_profile(profile),
-    "services": services,
+    "services": [{**jsonable_encoder(service), "details": public_posting_details(details.get(service.id))}
+                 for service in services],
 
     "is_available": (
         user.is_available

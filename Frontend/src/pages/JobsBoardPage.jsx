@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import WorkflowPage, { apiError } from "../components/WorkflowPage";
+import { minimumBooking, postingStatus } from "../components/PostingDetails";
 import { acceptApplication, applyForJob, getApplications, getJobs, updateJob } from "../api/jobs";
 
 function JobCard({ job, provider, refresh }) {
@@ -11,6 +12,7 @@ function JobCard({ job, provider, refresh }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const open = job.status === "open";
+  const requirements = job.requirements || {};
 
   async function run(action) {
     setWorking(true);
@@ -24,11 +26,14 @@ function JobCard({ job, provider, refresh }) {
     <article className="bg-white rounded-2xl shadow-lg p-5 space-y-3">
       <div className="flex flex-wrap justify-between gap-3">
         <div><h2 className="text-xl font-bold">{job.title || "Service Booking"}</h2><p className="text-sm text-gray-600">{job.category}</p></div>
-        <span className="font-semibold text-blue-700 capitalize">{job.application_status ? `Application ${job.application_status}` : job.status}</span>
+        <span className="font-semibold text-blue-700 capitalize">{job.application_status ? `Application ${job.application_status}` : postingStatus[job.status] || job.status}</span>
       </div>
       <p className="text-gray-700">{job.description}</p>
       <p className="text-sm text-gray-600">{[job.locality, job.district, job.state].filter(Boolean).join(", ")}</p>
       {job.budget != null && <p className="font-semibold">₹{job.budget}{job.payment_type === "hourly" ? "/hour" : ""}</p>}
+      {requirements.availability?.length > 0 && <p className="text-sm text-gray-600">Working days: {requirements.availability.join(", ")}</p>}
+      {requirements.languages?.length > 0 && <p className="text-sm text-gray-600">Languages: {requirements.languages.join(", ")}</p>}
+      {requirements.minimum_booking && <p className="text-sm text-gray-600">Minimum booking: {minimumBooking(requirements.minimum_booking)}</p>}
       {provider && open && !job.application_status && (
         <form className="flex flex-wrap gap-2" onSubmit={event => {
           event.preventDefault();
@@ -42,11 +47,12 @@ function JobCard({ job, provider, refresh }) {
       )}
       {!provider && (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={working} variant="outline" onClick={() => {
+          {job.submission_id && <Link to={`/job-submissions/${job.submission_id}`} className="font-semibold text-blue-700 py-2">View Submission</Link>}
+          {job.status !== "pending_review" && job.status !== "review_declined" && <Button disabled={working} variant="outline" onClick={() => {
             if (expanded) return setExpanded(false);
             run(async () => { setApplications(await getApplications(job.id)); setExpanded(true); });
-          }}>{expanded ? "Hide Applications" : "View Applications"}</Button>
-          {["open", "assigned", "pending"].includes(job.status?.toLowerCase()) && <Button disabled={working} variant="outline" onClick={() => {
+          }}>{expanded ? "Hide Applications" : "View Applications"}</Button>}
+          {["open", "assigned", "pending", "pending_review"].includes(job.status?.toLowerCase()) && <Button disabled={working} variant="outline" onClick={() => {
             if (window.confirm("Cancel this job?")) run(async () => { await updateJob(job.id, "cancelled"); refresh(); });
           }}>Cancel Job</Button>}
           {job.status === "assigned" && <Button disabled={working} onClick={() => run(async () => { await updateJob(job.id, "completed"); refresh(); })}>Mark Completed</Button>}
@@ -97,7 +103,8 @@ export default function JobsBoardPage() {
         {state?.posted && <p role="status" className="text-green-700 font-semibold">Your job was posted.</p>}
         <div className="flex flex-wrap gap-3 items-center">
           <Input aria-label="Search jobs" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by job, category, or district" className="sm:w-96" />
-          {!provider && <Link className="text-blue-700 font-semibold" to="/post-job">Post a Job</Link>}
+          {!provider && <><Link className="text-blue-700 font-semibold" to="/post-job">Post a Job</Link>
+            <Link className="text-blue-700 font-semibold" to="/job-submissions">My Submissions</Link></>}
         </div>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         {!jobs && !error && <p role="status">Loading jobs…</p>}

@@ -65,7 +65,9 @@ export default function ProviderDashboardPage() {
               <p className="mt-4 text-blue-100">{verificationLabel[data.verification?.status] || "Checking verification…"}</p>
               <div className="flex flex-wrap gap-4 mt-6">
                 <Link to="/provider-setup" className={heroLink}>{profile ? "Edit Provider Profile" : "Create Provider Profile"}</Link>
-                <Link to={verified ? "/provider-setup?step=service" : "/provider-verification"} className={heroLink}>{verified ? "Publish a Service" : "Provider Verification"}</Link>
+                <Link to="/post-job" className={heroLink}>Post a Service</Link>
+                <Link to="/job-submissions" className={heroLink}>My Submissions</Link>
+                {!verified && <Link to="/provider-verification" className={heroLink}>Provider Verification</Link>}
                 <Link to="/jobs-board" className={heroLink}>Find Jobs</Link>
                 <a href="#booking-requests" className={heroLink}>View Booking Requests</a>
               </div>
@@ -74,6 +76,7 @@ export default function ProviderDashboardPage() {
           </div>
         </section>
         {state?.verificationSubmitted && <p role="status" className="text-green-700 font-semibold">Your PDF was submitted. You can use your dashboard while it is reviewed.</p>}
+        {state?.submissionId && <p role="status" className="text-green-700 font-semibold">Your service was saved. <Link className="underline" to={`/job-submissions/${state.submissionId}`}>Check Submission Status</Link></p>}
         {state?.publishedServiceId && <p role="status" className="text-green-700 font-semibold">Your service is published.</p>}
         {issue && <p role="alert" className="text-red-600">{issue}</p>}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-5">
@@ -84,7 +87,7 @@ export default function ProviderDashboardPage() {
         </div>
         <section className={panel}>
           <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">Published Services</h2>
-            <Link to={verified ? "/provider-setup?step=service" : "/provider-verification"} className={textLink}>{verified ? "Publish a Service" : "Check Verification"}<ArrowRight size={16} /></Link></div>
+            <Link to="/job-submissions" className={textLink}>Check Service Submissions<ArrowRight size={16} /></Link></div>
           <div className="space-y-3 mt-5">
             {listings?.length === 0 && <p className="text-gray-600">Your published services will appear here.</p>}
             {listings?.map(listing => <div key={listing.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">

@@ -10,13 +10,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_db
 from app.core.security import get_current_user, require_admin
+from app.models.posting import Posting, PostingFile
 from app.models.provider_verification import ProviderVerification
 from app.models.user import User
 from app.services.provider_account import lock_provider, provider_profile_for, require_provider
+from app.services.private_files import MAX_FILE_SIZE, PRIVATE_HEADERS as PRIVATE, download_attachment
 
 router = APIRouter(tags=["Provider Verification"])
-MAX_PDF_BYTES = 5 * 1024 * 1024
-PRIVATE = {"Cache-Control": "private, no-store"}
 DocumentType = Literal["government_id", "sample"]
 
 
@@ -39,20 +39,26 @@ def my_verification(response: Response, user: User = Depends(get_current_user), 
     return verification_status(db.get(ProviderVerification, require_provider(user).id))
 
 
-def save_submission(db: Session, user: User, document_type: DocumentType, pdf: bytes):
-    provider = lock_provider(db, user)
+def stage_verification(db: Session, provider: User, document_type: DocumentType, content: bytes,
+                       content_type: str = "application/pdf"):
     record = db.get(ProviderVerification, provider.id)
     if record and (record.status == "approved" or (record.status == "pending" and record.document_type != "sample")):
         raise HTTPException(409, "Your verification is already submitted or approved")
     if record is None:
         record = ProviderVerification(provider_id=provider.id)
         db.add(record)
-    record.pdf = pdf
+    record.pdf = content
+    record.content_type = content_type
     record.revision = uuid4().hex
     record.document_type = document_type
     record.status = "pending"
     record.submitted_at = datetime.now(timezone.utc)
     record.decided_at = record.decided_by = record.reason = None
+    return record
+
+
+def save_submission(db: Session, user: User, document_type: DocumentType, pdf: bytes):
+    record = stage_verification(db, lock_provider(db, user), document_type, pdf)
     db.commit()
     return verification_status(record)
 
@@ -67,7 +73,7 @@ async def submit_verification(
         raise HTTPException(415, "Choose a PDF document")
     pdf = bytearray()
     async for chunk in request.stream():
-        if len(pdf) + len(chunk) > MAX_PDF_BYTES:
+        if len(pdf) + len(chunk) > MAX_FILE_SIZE:
             raise HTTPException(413, "The PDF must be 5 MB or smaller")
         pdf.extend(chunk)
     if not pdf.startswith(b"%PDF-") or not pdf[-1024:].rstrip().endswith(b"%%EOF"):
@@ -84,23 +90,44 @@ def review_queue(
     response.headers.update(PRIVATE)
     rows = db.execute(select(ProviderVerification, User.full_name, User.email).join(
         User, User.id == ProviderVerification.provider_id,
-    ).where(ProviderVerification.status == status).order_by(ProviderVerification.submitted_at.desc()).limit(200))
-    return [{**verification_status(record), "provider_id": record.provider_id, "name": name, "email": email}
+    ).where(ProviderVerification.status == status).order_by(ProviderVerification.submitted_at.desc()).limit(200)).all()
+    supporting = {}
+    if status == "pending" and rows:
+        revisions = [record.revision for record, _, _ in rows]
+        documents = db.execute(select(Posting.verification_revision, Posting.id, PostingFile.kind).join(
+            PostingFile, PostingFile.posting_id == Posting.id,
+        ).where(Posting.verification_revision.in_(revisions), PostingFile.content.is_not(None)))
+        for revision, posting_id, kind in documents:
+            supporting.setdefault(revision, []).append({"posting_id": posting_id, "kind": kind})
+    return [{**verification_status(record), "provider_id": record.provider_id, "name": name, "email": email,
+             "supporting_files": supporting.get(record.revision, [])}
             for record, name, email in rows]
 
 
 @router.get("/admin/verifications/{provider_id}/document")
 def download_document(provider_id: int, revision: str, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    pdf = db.scalar(select(ProviderVerification.pdf).where(
+    document = db.execute(select(ProviderVerification.pdf, ProviderVerification.content_type).where(
         ProviderVerification.provider_id == provider_id, ProviderVerification.status == "pending",
         ProviderVerification.revision == revision,
-    ))
-    if pdf is None:
+    )).one_or_none()
+    if document is None or document.pdf is None:
         raise HTTPException(404, "No pending document found")
-    return Response(pdf, media_type="application/pdf", headers={**PRIVATE,
-        "Content-Disposition": f'attachment; filename="verification-{provider_id}.pdf"',
-        "X-Content-Type-Options": "nosniff",
-    })
+    return download_attachment(document.pdf, document.content_type or "application/pdf", f"verification-{provider_id}")
+
+
+@router.get("/admin/verifications/{provider_id}/supporting/{posting_id}/{kind}")
+def download_supporting_file(provider_id: int, posting_id: int, kind: Literal["photo", "certificate"], revision: str,
+                             _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    record = db.get(ProviderVerification, provider_id)
+    if record is None or record.status != "pending" or record.revision != revision:
+        raise HTTPException(404, "No pending verification found")
+    document = db.execute(select(PostingFile.content, PostingFile.content_type).join(Posting).where(
+        Posting.id == posting_id, Posting.owner_id == provider_id, Posting.verification_revision == revision,
+        PostingFile.kind == kind,
+    )).one_or_none()
+    if document is None or document.content is None:
+        raise HTTPException(404, "Attachment not found")
+    return download_attachment(document.content, document.content_type, f"verification-{posting_id}-{kind}")
 
 
 @router.put("/admin/verifications/{provider_id}")

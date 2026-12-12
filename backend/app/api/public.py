@@ -11,6 +11,7 @@ from app.models.service import Service
 from app.models.user import User
 from app.services.callback_contact import provider_contact_number
 from app.services.catalog import service_label
+from app.services.postings import public_service_posting_details
 
 router = APIRouter(prefix="/public", tags=["Public"])
 
@@ -67,7 +68,7 @@ def public_service_details(
 
     return {
         "id": service.id, "title": service.title, "average_rating": service.average_rating,
-        "category_label": service_label(service.category),
+        "category_label": service_label(service.category), "details": public_service_posting_details(db, service.id),
         "total_reviews": service.total_reviews, "service": service, "profile": data,
         "provider": {
             "id": provider.id, "full_name": provider.full_name, "role": provider.role,

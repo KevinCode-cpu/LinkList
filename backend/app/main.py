@@ -42,6 +42,7 @@ from app.api import dashboard
 from app.api import demo_providers
 from app.api import profile
 from app.api import verification
+from app.api import postings
 
 app = FastAPI(
     title="LinkList API",
@@ -82,17 +83,18 @@ app.include_router(
 )
 app.include_router(profile.router)
 app.include_router(verification.router)
+app.include_router(postings.router)
 
 frontend_dist = Path(__file__).resolve().parents[2] / "Frontend" / "dist"
 frontend_index = frontend_dist / "index.html"
 frontend_pages = {
     "account", "login", "signup", "provider-dashboard", "provider-setup", "post-job", "profile",
-    "provider-verification", "admin-dashboard", "jobs-board", "my-reviews",
+    "provider-verification", "admin-dashboard", "jobs-board", "my-reviews", "job-submissions",
     "my-requests", "saved-providers", "customer-dashboard", "home-daily-life",
     "event-occasion", "transport-logistics", "construction-labour", "rental-resources",
     "commercial-business", "rural-semi-urban", "personal-care", "utility-government",
 }
-frontend_detail_page = re.compile(r"(?:category|provider|service)/[^/]+")
+frontend_detail_page = re.compile(r"(?:category|provider|service|job-submissions)/[^/]+")
 
 
 def frontend_page():

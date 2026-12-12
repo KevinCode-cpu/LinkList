@@ -3,6 +3,7 @@ import API from "../api/api";
 import { Link, useParams } from "react-router-dom";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useAccessToken } from "../lib/session";
+import { minimumBooking } from "../components/PostingDetails";
 
 const ServiceDetailsPage = () => {
 
@@ -146,9 +147,11 @@ const ServiceDetailsPage = () => {
 
               <strong>Availability:</strong>
 
-              Mon-Sat | 9AM - 7PM
+              {service.details?.availability?.join(", ") || "Confirm with the provider"}
 
             </p>
+            {service.details?.languages?.length > 0 && <p><strong>Languages:</strong> {service.details.languages.join(", ")}</p>}
+            {service.details?.minimum_booking && <p><strong>Minimum Booking:</strong> {minimumBooking(service.details.minimum_booking)}</p>}
 
           </div>
 

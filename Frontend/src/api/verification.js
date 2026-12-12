@@ -1,4 +1,5 @@
 import API from "./api";
+import { downloadAttachment } from "../lib/downloadAttachment";
 
 export async function getVerification(signal) {
   return (await API.get("/verification/me", { signal })).data;
@@ -15,15 +16,15 @@ export async function getReviewQueue(status, signal) {
 }
 
 export async function downloadVerification(row) {
-  const { data } = await API.get(`/admin/verifications/${row.provider_id}/document`, {
+  downloadAttachment(await API.get(`/admin/verifications/${row.provider_id}/document`, {
     params: { revision: row.revision }, responseType: "blob",
-  });
-  const url = URL.createObjectURL(data);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `verification-${row.provider_id}.pdf`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }));
+}
+
+export async function downloadSupportingFile(row, file) {
+  downloadAttachment(await API.get(`/admin/verifications/${row.provider_id}/supporting/${file.posting_id}/${file.kind}`, {
+    params: { revision: row.revision }, responseType: "blob",
+  }));
 }
 
 export async function decideVerification(row, status, reason) {

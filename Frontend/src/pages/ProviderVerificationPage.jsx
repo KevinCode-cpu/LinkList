@@ -47,7 +47,7 @@ export default function ProviderVerificationPage() {
         {!verification && !error && <p role="status">Loading verification…</p>}
         {pending && <p role="status">Your {verification.document_type === "sample" ? "sample PDF" : "document"} is pending review.</p>}
         {verification?.status === "rejected" && <p role="status">Verification was declined. {verification.reason || "You can submit another PDF."}</p>}
-        {approved && <Link className="font-semibold text-blue-700" to="/provider-setup?step=service">Publish a Service</Link>}
+        {approved && <Link className="font-semibold text-blue-700" to="/job-submissions">View Service Submissions</Link>}
         {verification && !approved && (!pending || verification.document_type === "sample") && (
           <form onSubmit={submit} className="space-y-5">
             <div className="space-y-2">

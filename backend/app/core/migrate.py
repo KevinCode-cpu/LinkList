@@ -12,6 +12,9 @@ def prepare_database():
         if connection.dialect.name == "postgresql":
             connection.execute(text("SELECT pg_advisory_xact_lock(1823068171)"))
         Base.metadata.create_all(bind=connection)
+        verification_columns = {column["name"] for column in inspect(connection).get_columns("provider_verifications")}
+        if "content_type" not in verification_columns:
+            connection.execute(text("ALTER TABLE provider_verifications ADD COLUMN content_type VARCHAR(40)"))
         existing = {column["name"] for column in inspect(connection).get_columns("users")}
         for name in ("address", "locality", "district", "state", "pin_code"):
             if name not in existing:

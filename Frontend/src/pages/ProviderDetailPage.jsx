@@ -226,13 +226,13 @@ provider.is_available && provider.profile.is_available !== false;
 
 const displayHours=
 
-demoProvider?.working_hours ||
+service.details?.availability?.join(", ") || demoProvider?.working_hours ||
 
-"9:00 AM - 7:00 PM";
+"Confirm with provider";
 
 const displayLanguages=
 
-demoProvider?.languages || provider?.profile?.languages ||
+service.details?.languages?.join(", ") || demoProvider?.languages || provider?.profile?.languages ||
 
 "Hindi, English";
 

@@ -11,6 +11,7 @@ class ProviderVerification(Base):
     document_type = Column(String(40), nullable=False)
     revision = Column(String(32), nullable=False)
     pdf = deferred(Column(LargeBinary, nullable=True))
+    content_type = Column(String(40))
     status = Column(String(20), nullable=False, index=True)
     submitted_at = Column(DateTime(timezone=True), nullable=False)
     decided_at = Column(DateTime(timezone=True))
