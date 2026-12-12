@@ -8,9 +8,8 @@ import {
     getProfile
 } from "../api/profile";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
-import {
-  getMyRequests
-} from "../api/callbacks";
+import CallbackRequestCard from "../components/CallbackRequestCard";
+import { useSentCallbacks } from "../lib/useSentCallbacks";
 
 import {
   getSavedProviders, savedProviderPath
@@ -36,9 +35,8 @@ const [loading,
   setLoading] =
   useState(true);
 
-  const [requests,
-    setRequests] =
-    useState([]);
+  const { requests: sentRequests, error: callbackError, refresh } = useSentCallbacks();
+  const requests = sentRequests || [];
 
   const [savedProviders,
     setSavedProviders] =
@@ -67,26 +65,6 @@ async () => {
 
     console.error(
       "PROFILE ERROR:",
-      err
-    );
-
-  }
-
-  try {
-
-    const callbacks =
-      await getMyRequests();
-
-    setRequests(
-      callbacks || []
-    );
-
-  }
-
-  catch(err){
-
-    console.error(
-      "CALLBACK ERROR:",
       err
     );
 
@@ -351,67 +329,12 @@ async () => {
 
           </h2>
 
-          {
-            requests.length === 0
-            ?
-
-            <p>
-              No requests yet.
-            </p>
-
-            :
-
-            requests.map((req)=>(
-
-              <div
-
-                key={req.id}
-
-                className="
-                border-b
-                py-4
-                "
-
-              >
-
-                <p>
-                  Provider:
-                  {req.provider_name}
-                </p>
-
-                <p>
-                  Time:
-                  {req.requested_time}
-                </p>
-
-                <p>
-                  Status:
-                  {req.status}
-                </p>
-
-                {
-                  req.status === "accepted" && req.phone && (
-
-                    <p
-                      className="
-                      text-green-600
-                      font-semibold
-                      "
-                    >
-
-                      Phone:
-                      {req.phone}
-
-                    </p>
-
-                  )
-                }
-
-              </div>
-
-            ))
-
-          }
+          {callbackError && <p role="alert" className="mb-3 text-red-700">{callbackError} <button type="button" onClick={refresh} className="font-semibold underline">Retry</button></p>}
+          {!sentRequests && !callbackError && <p role="status">Loading callback requests…</p>}
+          {sentRequests?.length === 0 && <p>No requests yet.</p>}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {requests.map(request => <CallbackRequestCard key={request.id} request={request} />)}
+          </div>
 
         </div>
 

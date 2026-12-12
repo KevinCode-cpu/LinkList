@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Briefcase, CalendarDays, Phone, Star, UserCircle } from "lucide-react";
+import { Briefcase, CalendarDays, Check, Phone, Star, UserCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiError } from "../components/WorkflowPage";
 import { acceptRequest, getProviderRequests, rejectRequest } from "../api/callbacks";
@@ -10,6 +10,7 @@ import { getMyReviews } from "../api/reviews";
 import { getProviderServices } from "../api/services";
 import { getVerification } from "../api/verification";
 import { postingStatus } from "../components/PostingDetails";
+import { CallbackStatus } from "../components/CallbackRequestCard";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
 
 const panel = "bg-white rounded-[30px] shadow-lg p-8";
@@ -105,25 +106,28 @@ export default function ProviderDashboardPage() {
         <div className="grid xl:grid-cols-2 gap-6">
           <section id="booking-requests" className={`${panel} scroll-mt-24`}>
             <div className="flex flex-wrap justify-between gap-3"><h2 className="text-2xl font-bold">{showHistory ? "Callback Requests" : "Pending Callback Requests"}</h2>
-              {data.requests?.some(request => request.status !== "pending") && <Button variant="outline" onClick={() => setShowHistory(value => !value)}>{showHistory ? "View Pending" : "View History"}</Button>}</div>
+              {data.requests?.some(request => request.status !== "pending") && <Button type="button" variant="outline" className="rounded-xl border-slate-200 text-slate-700 hover:bg-slate-100" onClick={() => setShowHistory(value => !value)}>{showHistory ? "View Pending" : "View History"}</Button>}</div>
             <div className="space-y-3 mt-5">
               {data.requestsFailed && <p role="alert" className="text-red-600">Unable to load callback requests. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
               {visibleRequests?.length === 0 && <p className="text-gray-600">No callback requests to show.</p>}
-              {visibleRequests?.map(request => <div key={request.id} className="rounded-2xl border p-5 flex flex-wrap justify-between gap-3">
-                <div><h3 className="font-semibold">{request.customer_name}</h3><p className="text-gray-600">Callback request · {request.requested_time} · {request.status}</p></div>
-                {request.status === "pending" && <div className="flex gap-2">
-                  <Button disabled={busy} onClick={() => {
+              {visibleRequests?.map(request => <article key={request.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div><h3 className="font-semibold text-slate-900">{request.customer_name}</h3><p className="mt-1 text-sm text-slate-600">Requested for {request.requested_time}</p></div>
+                  <CallbackStatus status={request.status} />
+                </div>
+                {request.status === "pending" && <div className="mt-4 flex flex-wrap gap-2">
+                  <Button type="button" className="gap-2 rounded-xl bg-emerald-700 text-white hover:bg-emerald-800" disabled={busy} onClick={() => {
                     if (window.confirm("Accept this callback and share your phone number with this customer?")) perform(async () => {
                       await acceptRequest(request.id);
                       setRefresh(value => value + 1);
                     });
-                  }}>Accept</Button>
-                  <Button variant="outline" disabled={busy} onClick={() => perform(async () => {
+                  }}><Check aria-hidden="true" size={16} />Accept</Button>
+                  <Button type="button" variant="outline" className="gap-2 rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-100" disabled={busy} onClick={() => perform(async () => {
                     await rejectRequest(request.id);
                     setRefresh(value => value + 1);
-                  })}>Decline</Button>
+                  })}><X aria-hidden="true" size={16} />Decline</Button>
                 </div>}
-              </div>)}
+              </article>)}
             </div>
           </section>
           {listings?.length > 0 && profile && <section className={panel}>

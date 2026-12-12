@@ -3,7 +3,7 @@ useCallback,
 useEffect,
 useState
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { clearSession } from "../lib/session";
 import { getProfile } from "../api/profile";
 import {
@@ -11,8 +11,11 @@ getCustomerDashboard
 }
 from "../api/dashboard";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
+import CallbackRequestCard from "../components/CallbackRequestCard";
+import { Button } from "@/components/ui/button";
 import { postingStatus } from "../components/PostingDetails";
 import { useVisiblePolling } from "../lib/useVisiblePolling";
+import { useSentCallbacks } from "../lib/useSentCallbacks";
 import {
     Heart,
     CalendarDays,
@@ -34,6 +37,8 @@ const AccountPage = () => {
     const [profile, setProfile] = useState(null);
     const [loadingDashboard, setLoadingDashboard] = useState(true);
     const [loadingProfile, setLoadingProfile] = useState(true);
+    const { requests, error: callbackError, refresh: refreshCallbacks } = useSentCallbacks();
+    const accepted = requests?.filter(request => request.status === "accepted") || [];
 
     const handleLogout = () => {
 
@@ -642,7 +647,7 @@ Signed in as
 
             <p className="text-gray-500 mt-4 leading-7">
 
-                Requests waiting for provider response.
+                Track replies and see shared contact numbers.
 
             </p>
 
@@ -731,6 +736,21 @@ Signed in as
                               {/* ===================================================== */}
 {/* PROFILE + RECENT ACTIVITY */}
 {/* ===================================================== */}
+
+<section aria-labelledby="accepted-callbacks" className="mt-8 rounded-[30px] bg-white p-6 shadow-lg sm:p-8">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="accepted-callbacks" className="text-2xl font-bold text-slate-900">Accepted Callback Requests</h2>
+    <Button asChild variant="outline" className="gap-2 rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50">
+      <Link to="/my-requests">View All Requests <ArrowRight aria-hidden="true" size={16} /></Link>
+    </Button>
+  </div>
+  {callbackError && <p role="alert" className="mt-3 text-sm text-red-700">{callbackError} <button type="button" onClick={refreshCallbacks} className="font-semibold underline">Retry</button></p>}
+  {!requests && !callbackError && <p role="status" className="mt-3 text-slate-600">Loading callback requests…</p>}
+  {requests && accepted.length === 0 && <p className="mt-3 text-slate-600">Contact numbers appear here when a serviceman accepts your request.</p>}
+  {accepted.length > 0 && <div className="mt-4 grid gap-4 lg:grid-cols-2">
+    {accepted.slice(0, 4).map(request => <CallbackRequestCard key={request.id} request={request} />)}
+  </div>}
+</section>
 
 <div
 className="
